@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -97,3 +99,19 @@ jobs:
             app/build/libxray-api.txt
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish test APKs as a pre-release
+        if: github.head_ref == 'fix/interface-et-arret-vpn'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          out=app/build/outputs/apk/debug
+          cp "$out/app-arm64-v8a-debug.apk" nawody-64bits.apk
+          cp "$out/app-armeabi-v7a-debug.apk" nawody-32bits.apk
+          gh release delete test-apk --cleanup-tag --yes || true
+          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \
+            --prerelease --target "$HEAD_SHA" \
+            --title "NAWODY VPN - version de test" \
+            --notes "APK de test (debug). Essaie d'abord nawody-64bits.apk."

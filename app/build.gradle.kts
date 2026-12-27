@@ -15,6 +15,15 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    // Un APK par type de processeur : bien plus léger à télécharger.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
