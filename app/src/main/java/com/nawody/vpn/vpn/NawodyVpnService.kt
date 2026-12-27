@@ -51,7 +51,7 @@ class NawodyVpnService : VpnService() {
             try {
                 val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
                 xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
-                updateNotification("NAWODY VPN connecté")
+                updateNotification("Tunnel Xray actif")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -116,7 +116,7 @@ class NawodyVpnService : VpnService() {
             .setContentTitle("NAWODY VPN")
             .setContentText(message.take(120))
             .setContentIntent(openApp)
-            .setOngoing(message.contains("connecté") || message.contains("Connexion"))
+            .setOngoing(message.contains("actif") || message.contains("Connexion"))
             .build()
     }
 
