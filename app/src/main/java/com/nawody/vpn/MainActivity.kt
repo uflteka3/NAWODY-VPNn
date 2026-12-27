@@ -3,6 +3,8 @@ package com.nawody.vpn
 import android.app.Activity
 import android.net.VpnService
 import android.os.Bundle
+import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -29,6 +31,14 @@ class MainActivity : ComponentActivity() {
             NawodyTheme {
                 val profiles = remember { mutableStateListOf<Profile>() }
                 val scope = rememberCoroutineScope()
+                val qrScanner = remember {
+                    GmsBarcodeScanning.getClient(
+                        this@MainActivity,
+                        com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                            .build()
+                    )
+                }
                 var notice by remember { mutableStateOf("Chargement des profils…") }
                 var showPaste by remember { mutableStateOf(false) }
                 var pasted by remember { mutableStateOf("") }
@@ -98,6 +108,17 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("Fichier") }
                             OutlinedButton(onClick = { showPaste = true }, modifier = Modifier.weight(1f)) { Text("Coller un lien") }
                         }
+                        OutlinedButton(onClick = {
+                            qrScanner.startScan()
+                                .addOnSuccessListener(this@MainActivity) { barcode ->
+                                    val value = barcode.rawValue
+                                    val profile = value?.let { ConfigParser.parse(it, "QR Code") }
+                                    if (profile != null) addProfile(profile) else notice = "QR Code vide ou format non reconnu."
+                                }
+                                .addOnFailureListener(this@MainActivity) {
+                                    notice = "Lecture QR impossible : ${it.message ?: "erreur"}"
+                                }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Scanner un QR Code") }
                         Text(notice, style = MaterialTheme.typography.bodySmall)
                         Text("PROFILS (${profiles.size})", style = MaterialTheme.typography.titleMedium)
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
