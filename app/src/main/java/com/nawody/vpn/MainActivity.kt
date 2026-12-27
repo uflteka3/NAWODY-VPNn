@@ -47,6 +47,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                var notice by remember { mutableStateOf("Chargement des profils…") }
+                var tunnelStatus by remember { mutableStateOf("Aucun tunnel actif") }
+                var storageReady by remember { mutableStateOf(false) }
+                var showPaste by remember { mutableStateOf(false) }
+                var pasted by remember { mutableStateOf("") }
+                var pendingConnection by remember { mutableStateOf<Profile?>(null) }
+
                 DisposableEffect(Unit) {
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(context: Context?, intent: Intent?) {
@@ -64,12 +71,6 @@ class MainActivity : ComponentActivity() {
                     }
                     onDispose { unregisterReceiver(receiver) }
                 }
-                var notice by remember { mutableStateOf("Chargement des profils…") }
-                var tunnelStatus by remember { mutableStateOf("Aucun tunnel actif") }
-                var storageReady by remember { mutableStateOf(false) }
-                var showPaste by remember { mutableStateOf(false) }
-                var pasted by remember { mutableStateOf("") }
-                var pendingConnection by remember { mutableStateOf<Profile?>(null) }
 
                 fun startVpn(profile: Profile) {
                     val serviceIntent = Intent(this@MainActivity, NawodyVpnService::class.java).apply {
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
                     if (profiles.none { it.rawConfig == profile.rawConfig }) {
                         profiles.add(profile)
                         persistProfiles()
-                        notice = "${profile.protocol} importé et enregistré localement. Moteur VPN non intégré."
+                        notice = "${profile.protocol} importé ; la connexion est disponible uniquement pour les formats Xray pris en charge."
                     } else {
                         notice = "Ce profil est déjà présent."
                     }
