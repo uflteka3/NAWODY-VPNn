@@ -5,7 +5,7 @@
 **Nom :** NAWODY VPN  
 **Plateforme cible :** Android  
 **Langue du projet :** Français (interface et documentation initiales)  
-**État global :** socle Android ajouté au dépôt — compilation CI en attente de vérification  
+**État global :** socle Android présent ; première compilation CI et tests unitaires réussis ; persistance chiffrée ajoutée, validation CI de cette évolution en attente  
 **Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
 
 ---
@@ -35,8 +35,8 @@ Objectifs :
 | Fonctionnalité | Description | État |
 |---|---|---|
 | Accueil sombre | État, import et liste de profils | 🟡 Écran Compose initial présent ; connexion réelle absente |
-| Profils | Liste, détails, édition, suppression, favoris | 🔴 À faire |
-| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; validation/limites à renforcer |
+| Profils | Liste et conservation locale chiffrée AES-GCM via Android Keystore | 🟡 Liste et persistance initiales ajoutées ; édition/suppression/favoris à faire |
+| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; limites et validation à renforcer |
 | Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
 | Import QR Code | Lecture QR et validation de la donnée | 🔴 À faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
@@ -141,12 +141,12 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 **Validation :** le dépôt contient le code source complet et le build Debug passe sur CI.
 
 ### Phase 1 — Modèle de profils et import robuste
-- [ ] Créer un modèle de profil normalisé (id, nom, protocole, source, configuration, date).
+- [x] Créer un modèle de profil initial (id, nom, protocole, source, configuration).
 - [ ] Implémenter les parseurs par protocole avec validation.
 - [ ] Import fichier via Storage Access Framework.
-- [ ] Import URI par collage et QR Code.
+- [x] Import URI par collage (détection préliminaire uniquement).\n- [ ] Import QR Code et validation de la donnée.
 - [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
-- [ ] Persister les profils ; protéger les secrets.
+- [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).\n- [ ] Prévoir une stratégie de récupération/erreur si la clé Keystore devient indisponible.
 - [ ] Ajouter tests unitaires des parseurs.
 
 **Validation :** les profils valides sont enregistrés et réaffichés après redémarrage ; les entrées invalides sont refusées sans crash ni fuite de secret.
@@ -213,7 +213,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 
 ---
 
-## 8. État initial vérifié
+## 8. État du dépôt vérifié
 
 - [x] Dépôt GitHub `uflteka3/NAWODY-VPN` repéré.
 - [x] Dépôt initial vide constaté avant création de ce README.
@@ -228,7 +228,7 @@ Le prototype préparatoire évoqué dans les échanges précédents n'est pas co
 
 ## 9. Journal des changements
 
-### 2026-12-27 — Initialisation du cahier des charges
+### 2026-12-27 — Socle Android et persistance initiale\n- Ajout du projet Android Kotlin/Compose, du service VPN déclaré et du workflow CI.\n- Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).\n- Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.\n- Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.\n- Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.\n\n### 2026-12-27 — Initialisation du cahier des charges
 - Création du README de référence.
 - Définition du périmètre : client Android universel, multi-moteurs.
 - Ajout des fonctionnalités, architecture, exigences de sécurité et phases.
