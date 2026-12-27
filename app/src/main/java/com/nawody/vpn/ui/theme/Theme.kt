@@ -1,16 +1,29 @@
 package com.nawody.vpn.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val NawodyColors = darkColorScheme(
-    primary = Color(0xFF91A7FF),
-    secondary = Color(0xFF80CBC4),
-    background = Color(0xFF090D16),
-    surface = Color(0xFF151D2B),
-    surfaceVariant = Color(0xFF202B3D)
+val NawodyTeal = Color(0xFF0F7C8C)
+val NawodyGreen = Color(0xFF1E8E5A)
+val NawodyInk = Color(0xFF17242B)
+val NawodyMuted = Color(0xFF5F6E76)
+
+private val NawodyColors = lightColorScheme(
+    primary = NawodyTeal,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD5EEF1),
+    onPrimaryContainer = Color(0xFF06363D),
+    secondaryContainer = Color(0xFFD5EEF1),
+    onSecondaryContainer = Color(0xFF06363D),
+    background = Color(0xFFF4F6F7),
+    onBackground = NawodyInk,
+    surface = Color.White,
+    onSurface = NawodyInk,
+    onSurfaceVariant = NawodyMuted,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White
 )
 
 @Composable

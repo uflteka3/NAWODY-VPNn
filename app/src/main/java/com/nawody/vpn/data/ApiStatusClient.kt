@@ -31,8 +31,8 @@ object ApiStatusClient {
     private fun getJson(path: String): JSONObject {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 8_000
+            connectTimeout = 60_000
+            readTimeout = 60_000
             setRequestProperty("Accept", "application/json")
             useCaches = false
         }
