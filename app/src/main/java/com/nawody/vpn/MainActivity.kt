@@ -379,7 +379,9 @@ class MainActivity : ComponentActivity() {
                                 busy = accountBusy,
                                 message = accountMessage,
                                 onAuthenticate = ::authenticateAccount,
-                                onLogout = ::logoutAccount
+                                onLogout = ::logoutAccount,
+                                onBackup = ::backupAccountProfiles,
+                                onRestore = ::restoreAccountProfiles
                             )
                         } else {
                             Column(Modifier.weight(1f).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
