@@ -67,7 +67,6 @@ class NawodyVpnService : VpnService() {
                 updateNotification(failure)
                 VpnState.publish(TunnelPhase.ERROR, failure)
                 runCatching { xrayEngine.disconnect() }
-                setUnderlyingNetworks(null)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             } finally {
@@ -82,7 +81,6 @@ class NawodyVpnService : VpnService() {
             connectionJob?.cancelAndJoin()
             connectionJob = null
             runCatching { xrayEngine.disconnect() }
-            setUnderlyingNetworks(null)
             VpnState.publish(TunnelPhase.IDLE, "Aucun tunnel actif", null)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
@@ -125,12 +123,25 @@ class NawodyVpnService : VpnService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, NawodyVpnService::class.java).setAction(ACTION_DISCONNECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle("NAWODY VPN")
             .setContentText(message.take(120))
             .setContentIntent(openApp)
             .setOngoing(message.contains("actif") || message.contains("Connexion"))
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    "Arrêter",
+                    stopIntent
+                ).build()
+            )
             .build()
     }
 
@@ -144,7 +155,6 @@ class NawodyVpnService : VpnService() {
             connectionJob?.cancelAndJoin()
             connectionJob = null
             runCatching { xrayEngine.disconnect() }
-            setUnderlyingNetworks(null)
             VpnState.publish(TunnelPhase.IDLE, "Autorisation VPN révoquée", null)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
