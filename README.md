@@ -222,9 +222,10 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Projet Android initial présent (`app/`, Gradle, Kotlin, Jetpack Compose).
 - [x] CI GitHub Actions configurée ; premier build Debug et tests unitaires réussis (run `52131151360`).
 - [x] Build et tests unitaires du stockage chiffré et du scan QR validés sur le commit `2f8040f`.
-- [ ] Valider le nouveau pipeline de compilation de libXray et l'assemblage AAR.
+- [ ] Valider le pipeline de compilation de libXray et l'assemblage AAR.
+- [x] Ajouter un adaptateur Kotlin minimal vers l'API native libXray (`convertShareLinksToXrayJson`, `testXray`, `runXray`, `stopXray`, état/version).
 - [ ] Installation sur appareil Android réel à vérifier.
-- [ ] libXray est ajouté comme dépendance native construite depuis le tag amont épinglé ; l'adaptateur, la création TUN et la connexion réelle ne sont pas encore implémentés.
+- [ ] libXray est intégré au pipeline de build depuis le tag amont épinglé et un pont Kotlin vers son API est ajouté ; création TUN, protection des sockets et connexion réelle ne sont pas encore raccordées.
 
 ---
 
@@ -236,6 +237,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.
 - Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) ; build CI réussi sur le commit `2f8040f`, test sur appareil à faire.
 - CI étendue pour construire l'AAR Android depuis le tag amont libXray `v1.261222.0` avec Go 1.27.5 et NDK r30 ; résultat du nouveau pipeline en attente.
+- Ajout de `XrayCoreBridge.kt`, adaptateur natif pour conversion des liens, validation de configuration, démarrage/arrêt et lecture de l'état/version. Cet adaptateur n'établit pas à lui seul un tunnel VPN.
 - Durcissement du chargement des profils : si le déchiffrement échoue, l'application bloque les nouveaux imports pour éviter d'écraser les données chiffrées existantes.
 - Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
 - Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
