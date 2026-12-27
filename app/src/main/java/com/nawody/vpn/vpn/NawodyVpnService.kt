@@ -1,6 +1,148 @@
 package com.nawody.vpn.vpn
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.net.VpnService
+import com.nawody.vpn.MainActivity
+import com.nawody.vpn.data.Profile
+import com.nawody.vpn.engines.xray.XrayTunnelEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.UUID
 
-/** Point d'entrée Android. Aucun tunnel n'est créé tant qu'un moteur réel n'est pas raccordé. */
-class NawodyVpnService : VpnService()
+/** Foreground owner of the Android VPN lifecycle. */
+class NawodyVpnService : VpnService() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val xrayEngine = XrayTunnelEngine()
+    @Volatile private var connecting = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_CONNECT -> startConnection(intent, startId)
+            ACTION_DISCONNECT -> stopConnection(startId)
+            else -> stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startConnection(intent: Intent, startId: Int) {
+        if (connecting) return
+        val raw = intent.getStringExtra(EXTRA_RAW_CONFIG).orEmpty()
+        val protocol = intent.getStringExtra(EXTRA_PROTOCOL).orEmpty()
+        val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+        if (raw.isBlank() || protocol.isBlank()) {
+            stopSelf(startId)
+            return
+        }
+
+        connecting = true
+        createNotificationChannel()
+        startAsForeground(buildNotification("Connexion Xray en cours…"))
+        serviceScope.launch {
+            try {
+                val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
+                xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
+                updateNotification("NAWODY VPN connecté")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                updateNotification("Échec VPN : ${error.message ?: "erreur inconnue"}")
+                xrayEngine.disconnect()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            } finally {
+                connecting = false
+            }
+        }
+    }
+
+    private fun stopConnection(startId: Int) {
+        serviceScope.launch {
+            runCatching { xrayEngine.disconnect() }
+            setUnderlyingNetworks(null)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
+    }
+
+    private fun startAsForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "NAWODY VPN",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "État du tunnel VPN NAWODY" }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("NAWODY VPN")
+            .setContentText(message.take(120))
+            .setContentIntent(openApp)
+            .setOngoing(message.contains("connecté") || message.contains("Connexion"))
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    override fun onRevoke() {
+        serviceScope.launch { runCatching { xrayEngine.disconnect() } }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_CONNECT = "com.nawody.vpn.action.CONNECT"
+        const val ACTION_DISCONNECT = "com.nawody.vpn.action.DISCONNECT"
+        const val EXTRA_RAW_CONFIG = "com.nawody.vpn.extra.RAW_CONFIG"
+        const val EXTRA_PROTOCOL = "com.nawody.vpn.extra.PROTOCOL"
+        const val EXTRA_NAME = "com.nawody.vpn.extra.NAME"
+        private const val CHANNEL_ID = "nawody_vpn"
+        private const val NOTIFICATION_ID = 701
+    }
+}
