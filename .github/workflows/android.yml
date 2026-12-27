@@ -102,7 +102,7 @@ jobs:
           if not raw:
               sys.exit("ANDROID_KEYSTORE_BASE64 est vide.")
           # Remove spaces/newlines introduced by mobile clipboard or secret editor.
-          compact = re.sub(r"\\s+", "", raw)
+          compact = re.sub(r"\s+", "", raw)
           invalid = sorted(set(re.sub(r"[A-Za-z0-9+/=]", "", compact)))
           if invalid:
               sys.exit(f"Le secret contient {len(invalid)} caractère(s) non Base64. Recopier uniquement le contenu du fichier .base64.")
@@ -118,7 +118,7 @@ jobs:
               f.write(decoded)
           print(f"Keystore décodé et non vide ({len(decoded)} octets).")
           with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
+              f.write(f"ANDROID_KEYSTORE_PATH={path}\n")
           PY
 
       - name: Build debug APK and unit tests
