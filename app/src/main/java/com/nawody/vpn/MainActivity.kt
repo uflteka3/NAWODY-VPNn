@@ -145,15 +145,8 @@ class MainActivity : ComponentActivity() {
                                 Text("ÉTAT", style = MaterialTheme.typography.labelMedium)
                                 Text("Prêt à configurer", style = MaterialTheme.typography.titleLarge)
                                 Text("Aucun tunnel actif")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = {
-                                        val intent = VpnService.prepare(this@MainActivity)
-                                        if (intent == null) notice = "Autorisation VPN Android déjà accordée."
-                                        else permission.launch(intent)
-                                    }, modifier = Modifier.weight(1f)) { Text("Autorisation VPN") }
-                                    OutlinedButton(onClick = { requestDisconnect() }, modifier = Modifier.weight(1f)) {
-                                        Text("Déconnecter")
-                                    }
+                                OutlinedButton(onClick = { requestDisconnect() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Déconnecter")
                                 }
                             }
                         }
