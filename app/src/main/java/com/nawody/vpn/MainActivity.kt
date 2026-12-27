@@ -16,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -71,6 +73,7 @@ class MainActivity : ComponentActivity() {
                 var selectedTunnelMode by remember { mutableStateOf("SSH • TLS/SSL (stunnel)") }
                 var serverNameIndication by remember { mutableStateOf("") }
                 var showTunnelPicker by remember { mutableStateOf(false) }
+                var showSniDialog by remember { mutableStateOf(false) }
                 var selectedTab by remember { mutableStateOf("Accueil") }
 
                 DisposableEffect(Unit) {
@@ -159,6 +162,14 @@ class MainActivity : ComponentActivity() {
                     }.onSuccess { notice = "Configuration exportée." }
                         .onFailure { notice = "Export impossible : ${it.message ?: "erreur"}" }
                 }
+                val exportAllLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+                    if (uri != null) runCatching {
+                        val bundle = profiles.joinToString("\n\n") { p -> "# NAWODY | " + p.name + " | " + p.protocol + "\n" + p.rawConfig }
+                        contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(bundle) }
+                            ?: error("Impossible d'ouvrir le fichier.")
+                    }.onSuccess { notice = "Toutes les configurations ont été exportées." }
+                        .onFailure { notice = "Export groupé impossible : " + (it.message ?: "erreur") }
+                }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                     val selected = pendingConnection
                     pendingConnection = null
@@ -229,7 +240,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp), shape = RoundedCornerShape(7.dp)) {
-                                    Row(Modifier.fillMaxWidth().clickable { showManual = true }.padding(17.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().clickable { showSniDialog = true }.padding(17.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) { Text("INDICATION DE NOM DE SERVEUR (SNI)", color = Color.DarkGray, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(serverNameIndication.ifBlank { "Configurer le SNI" }, color = ink, fontSize = 16.sp) }
                                         Icon(Icons.Outlined.Edit, null, tint = Color.Gray)
                                     }
@@ -260,6 +271,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                if (showSniDialog) AlertDialog(
+                    onDismissRequest = { showSniDialog = false },
+                    title = { Text("Nom de serveur (SNI)") },
+                    text = { OutlinedTextField(value = serverNameIndication, onValueChange = { serverNameIndication = it }, label = { Text("Exemple : vpn.example.com") }, singleLine = true) },
+                    confirmButton = { TextButton(onClick = { showSniDialog = false }) { Text("ENREGISTRER") } },
+                    dismissButton = { TextButton(onClick = { serverNameIndication = ""; showSniDialog = false }) { Text("EFFACER") } }
+                )
                 if (showTunnelPicker) AlertDialog(onDismissRequest = { showTunnelPicker = false }, title = { Text("Type de tunnel") }, text = { Column { listOf("SSH • Direct", "SSH • Proxy HTTP", "SSH • TLS/SSL (stunnel)", "SSH • TLS/SSL Proxy", "V2Ray / Xray", "Shadowsocks", "HTTP Proxy").forEach { mode -> Row(Modifier.fillMaxWidth().clickable { selectedTunnelMode = mode }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { RadioButton(selected = selectedTunnelMode == mode, onClick = { selectedTunnelMode = mode }); Text(mode) } } } }, confirmButton = { TextButton(onClick = { showTunnelPicker = false }) { Text("ENREGISTRER") } })
                 if (showPaste) AlertDialog(
                     onDismissRequest = { showPaste = false },
