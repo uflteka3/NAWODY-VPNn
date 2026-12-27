@@ -54,7 +54,25 @@ object AuthClient {
         return parseUser(response.getJSONObject("user"))
     }
 
-    fun backupProfiles(context: Context, profiles: List<Profile>, phrase: CharArray) {\n        val session = loadSession(context) ?: error("Connecte-toi à ton compte.")\n        ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))\n    }\n\n    fun restoreProfiles(context: Context, phrase: CharArray): List<Profile> {\n        var session = loadSession(context) ?: error("Connecte-toi à ton compte.")\n        var token = session.getString("accessToken")\n        try { return ProfileSyncClient.restore(phrase, token) } catch (error: Exception) {\n            if (error.message?.contains("401") != true) throw error\n            val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))\n            saveSession(context, renewed, session.optJSONObject("user"))\n            session = loadSession(context) ?: error("Session indisponible.")\n            token = session.getString("accessToken")\n            return ProfileSyncClient.restore(phrase, token)\n        }\n    }\n\n    fun logout(context: Context) {
+    fun backupProfiles(context: Context, profiles: List<Profile>, phrase: CharArray) {
+        val session = loadSession(context) ?: error("Connecte-toi à ton compte.")
+        ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
+    }
+
+    fun restoreProfiles(context: Context, phrase: CharArray): List<Profile> {
+        var session = loadSession(context) ?: error("Connecte-toi à ton compte.")
+        var token = session.getString("accessToken")
+        try { return ProfileSyncClient.restore(phrase, token) } catch (error: Exception) {
+            if (error.message?.contains("401") != true) throw error
+            val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))
+            saveSession(context, renewed, session.optJSONObject("user"))
+            session = loadSession(context) ?: error("Session indisponible.")
+            token = session.getString("accessToken")
+            return ProfileSyncClient.restore(phrase, token)
+        }
+    }
+
+    fun logout(context: Context) {
         val session = loadSession(context)
         try {
             val refresh = session?.optString("refreshToken").orEmpty()
