@@ -137,7 +137,9 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [ ] Vérifier l'installation et le lancement sur un appareil Android réel.
 - [x] Mettre en place une CI GitHub Actions pour compiler le projet.
 - [x] Documenter les versions Android, JDK, Gradle et dépendances.
-- [ ] Confirmer le build du commit incluant le stockage chiffré.
+- [x] Confirmer le build du stockage chiffré (run `52131585163`).
+- [x] Confirmer le build du scan QR corrigé (run `52131707732`).
+- [ ] Confirmer le build avec l'AAR libXray et l'adaptateur natif.
 
 **Validation :** le dépôt contient le code source complet et le build Debug passe sur CI.
 
@@ -149,16 +151,17 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Intégrer le scan QR via Google Code Scanner ; la donnée scannée passe par le détecteur de format existant (validation stricte encore à faire).
 - [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
 - [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).
-- [ ] Prévoir une stratégie de récupération/erreur si la clé Keystore devient indisponible.
-- [ ] Ajouter tests unitaires des parseurs.
+- [x] Bloquer les nouveaux imports si le déchiffrement Keystore échoue, pour éviter d'écraser les données chiffrées ; récupération/restauration à documenter.
+- [x] Tests unitaires initiaux du détecteur de formats (socle CI) ; couverture protocole complète à faire.
 
 **Validation :** les profils valides sont enregistrés et réaffichés après redémarrage ; les entrées invalides sont refusées sans crash ni fuite de secret.
 
 ### Phase 2 — Premier tunnel réel : Xray
-- [ ] Choisir une version maintenue de Xray-core et vérifier sa licence.
-- [ ] Définir la méthode d'intégration Android (binaire/NDK ou bibliothèque adaptée) et son mode de maintenance.
-- [ ] Créer l'adaptateur Xray et la gestion du cycle de vie.
-- [ ] Connecter correctement le moteur à l'interface TUN Android.
+- [x] Choisir XTLS/libXray, wrapper Android officiel de Xray-core ; tag épinglé `v1.261222.0` (Xray-core v26.12.22), licence MIT pour libXray et MPL-2.0 pour Xray-core.
+- [x] Définir la génération de l'AAR Android via gomobile, Go 1.27.5 et Android NDK r30 dans CI.
+- [x] Ajouter `XrayCoreBridge.kt` pour l'API native ; validation CI de l'AAR et de la compilation en cours.
+- [ ] Raccorder le cycle de vie moteur au service VPN.
+- [ ] Connecter correctement le moteur à l'interface TUN Android (`VpnService` FD via `xray.tun.fd`).
 - [ ] Gérer DNS, IPv4/IPv6, MTU, sockets protégées et arrêt.
 - [ ] Tester VLESS puis les autres formats réellement pris en charge.
 - [ ] Ne passer à l'état « connecté » qu'après confirmation du moteur et du tunnel.
