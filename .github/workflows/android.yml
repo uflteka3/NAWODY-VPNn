@@ -57,6 +57,17 @@ jobs:
           mkdir -p ../../app/libs
           cp libXray.aar ../../app/libs/libXray.aar
 
+      - name: Inspect generated libXray Android API
+        run: |
+          unzip -p app/libs/libXray.aar classes.jar > /tmp/libxray-classes.jar
+          jar tf /tmp/libxray-classes.jar | sort
+          for class in libXray.LibXray libXray.DialerController libXray.ProcessFinder; do
+            if jar tf /tmp/libxray-classes.jar | grep -q "${class//.//}.class"; then
+              echo "===== $class ====="
+              javap -classpath /tmp/libxray-classes.jar -public "$class"
+            fi
+          done
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
