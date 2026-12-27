@@ -3,7 +3,8 @@ package com.nawody.vpn
 import android.app.Activity
 import android.net.VpnService
 import android.os.Bundle
-import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.barcode.common.Barcode
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,7 +35,7 @@ class MainActivity : ComponentActivity() {
                 val qrScanner = remember {
                     GmsBarcodeScanning.getClient(
                         this@MainActivity,
-                        com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                        GmsBarcodeScannerOptions.Builder()
                             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                             .build()
                     )
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
                                     val profile = value?.let { ConfigParser.parse(it, "QR Code") }
                                     if (profile != null) addProfile(profile) else notice = "QR Code vide ou format non reconnu."
                                 }
+                                .addOnCanceledListener { notice = "Lecture QR annulée." }
                                 .addOnFailureListener(this@MainActivity) {
                                     notice = "Lecture QR impossible : ${it.message ?: "erreur"}"
                                 }
