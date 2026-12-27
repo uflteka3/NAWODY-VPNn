@@ -1,0 +1,244 @@
+# NAWODY VPN
+
+> Client VPN Android universel, multi-protocoles, avec import de configurations personnelles et compatibilité avec des fournisseurs tiers.
+
+**Nom :** NAWODY VPN  
+**Plateforme cible :** Android  
+**Langue du projet :** Français (interface et documentation initiales)  
+**État global :** cadrage et dépôt initial — développement à poursuivre  
+**Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
+
+---
+
+## 1. Vision du produit
+
+NAWODY VPN est un **client VPN Android**, pas un nouveau protocole ni nécessairement un fournisseur d'accès VPN. Il réutilise des moteurs et bibliothèques open source existants, expose une interface unifiée et permet à l'utilisateur d'importer des profils provenant de ses propres serveurs ou de fournisseurs compatibles.
+
+Objectifs :
+- Une interface sombre, claire et simple.
+- Plusieurs moteurs de tunnel derrière une architecture commune.
+- Import de profils par fichier, lien/URI, QR Code et abonnement.
+- Gestion des profils, favoris, fournisseurs et erreurs.
+- Établissement d'un vrai tunnel Android via `VpnService` et un moteur réseau opérationnel.
+- Affichage honnête de l'état : importé, prêt, connexion en cours, connecté, erreur. Ne jamais afficher « connecté » sans tunnel réellement établi.
+
+### Hors périmètre initial
+- Créer un réseau mondial de serveurs VPN propriétaire.
+- Garantir la compatibilité avec tous les fournisseurs ou tous les formats propriétaires.
+- Promettre l'anonymat absolu ou une sécurité sans audit.
+- Contourner les contrôles d'accès, les restrictions ou les conditions d'utilisation des réseaux tiers.
+
+---
+
+## 2. Fonctionnalités prévues
+
+| Fonctionnalité | Description | État |
+|---|---|---|
+| Accueil sombre | État, profil actif, actions de connexion | 🟡 Maquette initiale |
+| Profils | Liste, détails, édition, suppression, favoris | 🔴 À faire |
+| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Base présente, validation à renforcer |
+| Import par lien | URI de profils et collage manuel | 🟡 Détection préliminaire |
+| Import QR Code | Lecture QR et validation de la donnée | 🟡 Base présente, tests à faire |
+| Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
+| Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🔴 À intégrer |
+| Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
+| WireGuard | Import et connexion de profils WireGuard | 🔴 À intégrer |
+| OpenVPN | Import et connexion de profils OpenVPN | 🔴 À intégrer |
+| Ping | Mesure réelle vers un serveur/profil, avec timeout | 🔴 À faire |
+| Journaux | Événements utiles, erreurs et diagnostic sans secrets | 🔴 À faire |
+| Paramètres réseau | DNS, IPv4/IPv6, MTU, routage par application | 🔴 À faire |
+| Sécurité | Stockage chiffré, masquage des secrets, validation stricte | 🔴 À faire |
+| Tests | Tests unitaires, appareils réels, tests de fuite et reconnexion | 🔴 À faire |
+
+Légende : 🟢 terminé et vérifié · 🟡 partiel / présent mais non validé · 🔴 non commencé ou non opérationnel.
+
+---
+
+## 3. Architecture technique cible
+
+```text
+NAWODY VPN (Android / Kotlin / Jetpack Compose)
+│
+├── Présentation
+│   ├── Accueil / état de connexion
+│   ├── Profils / fournisseurs / abonnements
+│   ├── Import fichier / URI / QR
+│   ├── Journaux / diagnostic
+│   └── Paramètres
+│
+├── Domaine
+│   ├── Profile model + validation
+│   ├── ProfileRepository
+│   ├── SubscriptionManager
+│   ├── ConnectionCoordinator
+│   └── Ping / diagnostics
+│
+├── Import
+│   ├── Parsers URI (VLESS, VMess, Trojan, SS, SSH…)
+│   ├── Parser JSON Xray
+│   ├── Parser WireGuard
+│   ├── Parser OpenVPN
+│   └── QR / fichier / lien d'abonnement
+│
+├── Moteurs (adaptateurs communs)
+│   ├── Xray-core
+│   ├── SSH
+│   ├── WireGuard
+│   └── OpenVPN
+│
+└── Couche Android
+    ├── VpnService + permission utilisateur
+    ├── Interface TUN / routage IP
+    ├── DNS / IPv4 / IPv6 / MTU
+    ├── Notification de premier plan
+    └── Protection des sockets et arrêt propre
+```
+
+### Règle d'architecture importante
+
+`VpnService` fournit l'interface VPN Android (TUN), mais **ne réalise pas à lui seul le tunnel vers un serveur**. Chaque moteur doit être réellement intégré et raccordé au trafic TUN, avec gestion du cycle de vie, des sockets, du routage et des erreurs. Un profil reconnu par le parseur n'est pas nécessairement valide ni connectable.
+
+Les moteurs ne doivent pas être tous forcés dans une même implémentation technique : chaque adaptateur traduit le profil et les options vers l'API du moteur concerné. Le coordinateur choisit le moteur compatible et gère une seule session active, sauf décision explicite contraire.
+
+---
+
+## 4. Formats et compatibilité visés
+
+- Xray : URI `vless://`, `vmess://`, `trojan://`, `ss://` et configurations JSON prises en charge par la version choisie.
+- SSH : paramètres/profils SSH selon un format documenté ; ne pas supposer qu'un fichier arbitraire est compatible.
+- WireGuard : fichier de configuration `.conf`.
+- OpenVPN : profil `.ovpn`.
+- Abonnements : URL HTTPS renvoyant une liste de profils dans un format pris en charge.
+
+Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets et malveillants. Les formats doivent être identifiés par leur contenu et leur structure, pas seulement par l'extension du fichier.
+
+---
+
+## 5. Sécurité, confidentialité et conformité
+
+- Demander et respecter l'autorisation Android de création de VPN.
+- Ne jamais journaliser mots de passe, clés privées, tokens, UUID ou URI complètes contenant des secrets.
+- Stocker les profils sensibles dans un stockage chiffré adapté.
+- Valider les URI, JSON, fichiers et QR avant de les transmettre aux moteurs.
+- Limiter taille, durée et fréquence des téléchargements d'abonnements ; utiliser HTTPS et gérer les redirections de façon sûre.
+- Ne pas télécharger ou exécuter de code arbitraire provenant d'un profil.
+- Vérifier les licences et obligations de redistribution de chaque moteur, SDK et dépendance avant publication.
+- Documenter les données collectées, la politique de logs et la politique de confidentialité.
+- Tester les fuites DNS/IPv6, le comportement en changement de réseau, la reconnexion, l'arrêt du service et le mode « always-on » si pris en charge.
+- Ne pas promettre « no logs » sans architecture, politique et vérification qui le justifient.
+
+---
+
+## 6. Feuille de route et critères de validation
+
+### Phase 0 — Dépôt et socle Android
+- [ ] Déposer le projet Android Gradle/Kotlin dans ce dépôt.
+- [ ] Vérifier la synchronisation Gradle et la compilation Debug.
+- [ ] Vérifier l'installation et le lancement sur un appareil Android.
+- [ ] Mettre en place une CI GitHub Actions pour compiler le projet.
+- [ ] Documenter les versions Android, JDK, Gradle et dépendances.
+
+**Validation :** le dépôt contient le code source complet et le build Debug passe sur CI.
+
+### Phase 1 — Modèle de profils et import robuste
+- [ ] Créer un modèle de profil normalisé (id, nom, protocole, source, configuration, date).
+- [ ] Implémenter les parseurs par protocole avec validation.
+- [ ] Import fichier via Storage Access Framework.
+- [ ] Import URI par collage et QR Code.
+- [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
+- [ ] Persister les profils ; protéger les secrets.
+- [ ] Ajouter tests unitaires des parseurs.
+
+**Validation :** les profils valides sont enregistrés et réaffichés après redémarrage ; les entrées invalides sont refusées sans crash ni fuite de secret.
+
+### Phase 2 — Premier tunnel réel : Xray
+- [ ] Choisir une version maintenue de Xray-core et vérifier sa licence.
+- [ ] Définir la méthode d'intégration Android (binaire/NDK ou bibliothèque adaptée) et son mode de maintenance.
+- [ ] Créer l'adaptateur Xray et la gestion du cycle de vie.
+- [ ] Connecter correctement le moteur à l'interface TUN Android.
+- [ ] Gérer DNS, IPv4/IPv6, MTU, sockets protégées et arrêt.
+- [ ] Tester VLESS puis les autres formats réellement pris en charge.
+- [ ] Ne passer à l'état « connecté » qu'après confirmation du moteur et du tunnel.
+
+**Validation :** trafic réel d'une application Android passe dans le tunnel vers un serveur de test autorisé ; déconnexion et erreurs sont propres.
+
+### Phase 3 — Autres moteurs
+- [ ] WireGuard : intégration officielle/maintenue, import .conf, tests.
+- [ ] OpenVPN : intégration d'un moteur Android maintenu, import .ovpn, tests.
+- [ ] SSH : sélectionner une bibliothèque maintenue, définir les formats et raccorder le trafic.
+- [ ] Contrat commun d'adaptateur et tests de conformité pour chaque moteur.
+
+**Validation :** chaque moteur est testé indépendamment avec un serveur de test contrôlé.
+
+### Phase 4 — Abonnements et fournisseurs
+- [ ] Ajouter et supprimer une URL d'abonnement HTTPS.
+- [ ] Actualisation manuelle puis planifiée.
+- [ ] Parser uniquement les formats supportés.
+- [ ] Dédoublonner et préserver les profils modifiés localement.
+- [ ] Afficher date de mise à jour et erreurs.
+- [ ] Ne pas exposer les URL contenant des tokens dans les logs.
+
+**Validation :** un abonnement de test actualise correctement les profils sans perdre les favoris ni divulguer de secrets.
+
+### Phase 5 — Qualité d'utilisation
+- [ ] Ping réel avec timeout et distinction entre ping ICMP indisponible et test TCP.
+- [ ] Journaux structurés, filtrables et expurgés des secrets.
+- [ ] Favoris, recherche, tri et filtres.
+- [ ] DNS personnalisé et routage par application si compatible.
+- [ ] Gestion de reconnexion et changements Wi-Fi/mobile.
+- [ ] Accessibilité, traductions et états de chargement.
+
+### Phase 6 — Sécurité et publication
+- [ ] Revue de sécurité du cycle TUN et des parsers.
+- [ ] Tests de fuite DNS, IPv6 et trafic hors tunnel.
+- [ ] Tests batterie, stabilité, réseau instable et appareils réels.
+- [ ] Vérification licences, notices open source et attribution.
+- [ ] Politique de confidentialité et fiche Google Play.
+- [ ] Signature, versionnement et procédure de release.
+
+---
+
+## 7. Méthode de travail : suivi à chaque itération
+
+À chaque étape de développement, le suivi doit être mis à jour dans ce README :
+
+1. Lire l'état réel du dépôt et les fichiers concernés.
+2. Comparer le code aux tâches et critères de validation ci-dessus.
+3. Exécuter ou examiner les tests/build disponibles ; ne pas déclarer un test réussi sans résultat.
+4. Corriger les erreurs constatées avant d'ajouter la prochaine fonctionnalité.
+5. Mettre à jour les cases et la section « Journal des changements » avec des preuves (fichiers, tests, commit/PR).
+6. Indiquer clairement les blocages et la prochaine tâche unique.
+
+**Important :** ce suivi se fait à chaque reprise de travail ou demande de progression. Il n'y a pas de surveillance automatique du dépôt entre les sessions ; une automatisation CI peut toutefois vérifier compilation et tests à chaque push.
+
+---
+
+## 8. État initial vérifié
+
+- [x] Dépôt GitHub `uflteka3/NAWODY-VPN` repéré.
+- [x] Dépôt initial vide constaté avant création de ce README.
+- [x] Cahier des charges et feuille de route rédigés.
+- [ ] Projet Android complet présent dans le dépôt.
+- [ ] Compilation CI vérifiée.
+- [ ] Premier moteur VPN intégré et testé.
+
+Le prototype préparatoire évoqué dans les échanges précédents n'est pas considéré comme intégré au dépôt ni comme un VPN fonctionnel tant que ses fichiers et ses tests n'ont pas été vérifiés ici.
+
+---
+
+## 9. Journal des changements
+
+### 2026-12-27 — Initialisation du cahier des charges
+- Création du README de référence.
+- Définition du périmètre : client Android universel, multi-moteurs.
+- Ajout des fonctionnalités, architecture, exigences de sécurité et phases.
+- État : documentation initiale créée ; aucun moteur VPN opérationnel vérifié.
+- Prochaine action : ajouter le projet Android au dépôt et mettre en place la compilation CI.
+
+---
+
+## 10. Informations du dépôt
+
+- Dépôt : [uflteka3/NAWODY-VPN](https://github.com/uflteka3/NAWODY-VPN)
+- Branche de travail initiale : `main`
+- Fichier de pilotage : `README.md`
