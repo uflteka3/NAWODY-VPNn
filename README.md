@@ -5,7 +5,7 @@
 **Nom :** NAWODY VPN  
 **Plateforme cible :** Android  
 **Langue du projet :** Français (interface et documentation initiales)  
-**État global :** socle Android présent ; première compilation CI et tests unitaires réussis ; persistance chiffrée et scan QR validés par CI ; intégration de la compilation libXray en cours  
+**État global :** socle Android présent ; persistance chiffrée et scan QR validés par CI ; AAR libXray et pont Kotlin compilés avec succès ; tunnel TUN et connexion réelle encore à intégrer  
 **Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
 
 ---
@@ -139,7 +139,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Documenter les versions Android, JDK, Gradle et dépendances.
 - [x] Confirmer le build du stockage chiffré (run `52131585163`).
 - [x] Confirmer le build du scan QR corrigé (run `52131707732`).
-- [ ] Confirmer le build avec l'AAR libXray et l'adaptateur natif.
+- [x] Confirmer le build avec l'AAR libXray et l'adaptateur natif (run `52132500259`, succès).
 
 **Validation :** le dépôt contient le code source complet et le build Debug passe sur CI.
 
@@ -159,7 +159,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 ### Phase 2 — Premier tunnel réel : Xray
 - [x] Choisir XTLS/libXray, wrapper Android officiel de Xray-core ; tag épinglé `v1.261222.0` (Xray-core v26.12.22), licence MIT pour libXray et MPL-2.0 pour Xray-core.
 - [x] Définir la génération de l'AAR Android via gomobile, Go 1.27.5 et Android NDK r30 dans CI.
-- [x] Ajouter `XrayCoreBridge.kt` pour l'API native ; validation CI de l'AAR et de la compilation en cours.
+- [x] Ajouter `XrayCoreBridge.kt` pour l'API native ; AAR, compilation Android et tests unitaires validés par CI (run `52132500259`).
 - [ ] Raccorder le cycle de vie moteur au service VPN.
 - [ ] Connecter correctement le moteur à l'interface TUN Android (`VpnService` FD via `xray.tun.fd`).
 - [ ] Gérer DNS, IPv4/IPv6, MTU, sockets protégées et arrêt.
@@ -225,10 +225,11 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Projet Android initial présent (`app/`, Gradle, Kotlin, Jetpack Compose).
 - [x] CI GitHub Actions configurée ; premier build Debug et tests unitaires réussis (run `52131151360`).
 - [x] Build et tests unitaires du stockage chiffré et du scan QR validés sur le commit `2f8040f`.
-- [ ] Valider le pipeline de compilation de libXray et l'assemblage AAR.
+- [x] Valider le pipeline de compilation de libXray et l'assemblage AAR (run `52132500259`, commit `2bf1a64`).
 - [x] Ajouter un adaptateur Kotlin minimal vers l'API native libXray (`convertShareLinksToXrayJson`, `testXray`, `runXray`, `stopXray`, état/version).
 - [ ] Installation sur appareil Android réel à vérifier.
-- [ ] libXray est intégré au pipeline de build depuis le tag amont épinglé et un pont Kotlin vers son API est ajouté ; création TUN, protection des sockets et connexion réelle ne sont pas encore raccordées.
+- [x] libXray est compilé depuis le tag amont épinglé et le pont Kotlin compile (run `52132500259`).
+- [ ] Création TUN, protection des sockets, DNS et connexion réelle ne sont pas encore raccordés.
 
 ---
 
@@ -239,8 +240,9 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).
 - Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.
 - Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) ; build CI réussi sur le commit `2f8040f`, test sur appareil à faire.
-- CI étendue pour construire l'AAR Android depuis le tag amont libXray `v1.261222.0` avec Go 1.27.5 et NDK r30 ; résultat du nouveau pipeline en attente.
-- Ajout de `XrayCoreBridge.kt`, adaptateur natif pour conversion des liens, validation de configuration, démarrage/arrêt et lecture de l'état/version. Cet adaptateur n'établit pas à lui seul un tunnel VPN.
+- CI étendue pour construire l'AAR Android depuis le tag amont libXray `v1.261222.0` avec Go 1.27.5 et NDK r30 ; AAR, compilation Android et tests unitaires confirmés en succès (run `52132500259`, commit `2bf1a64`).
+- Ajout de `XrayCoreBridge.kt`, adaptateur natif pour conversion des liens, validation de configuration, démarrage/arrêt et lecture de l'état/version. Compilation vérifiée par CI ; cet adaptateur n'établit pas à lui seul un tunnel VPN.
+- Vérification du contrat amont libXray : API `Invoke` version 3 ; `RegisterDialerController` et `SetDNS` sont exposés par l'enveloppe Android ; le FD TUN doit être transmis dans l'objet racine `env` de la configuration Xray sous `xray.tun.fd` (l'ancienne API `SetTunFd` est supprimée).
 - Durcissement du chargement des profils : si le déchiffrement échoue, l'application bloque les nouveaux imports pour éviter d'écraser les données chiffrées existantes.
 - Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
 - Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
