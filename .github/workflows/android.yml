@@ -92,10 +92,34 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64"
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nawody-release.jks"
-          test -s "$RUNNER_TEMP/nawody-release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/nawody-release.jks" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          import sys
+
+          raw = os.environ.get("ANDROID_KEYSTORE_BASE64", "")
+          if not raw:
+              sys.exit("ANDROID_KEYSTORE_BASE64 est vide.")
+          # Remove spaces/newlines introduced by mobile clipboard or secret editor.
+          compact = re.sub(r"\\s+", "", raw)
+          invalid = sorted(set(re.sub(r"[A-Za-z0-9+/=]", "", compact)))
+          if invalid:
+              sys.exit(f"Le secret contient {len(invalid)} caractère(s) non Base64. Recopier uniquement le contenu du fichier .base64.")
+          compact += "=" * ((-len(compact)) % 4)
+          try:
+              decoded = base64.b64decode(compact, validate=True)
+          except Exception as exc:
+              sys.exit(f"Décodage Base64 impossible ({type(exc).__name__}). Vérifier que le secret contient la ligne complète.")
+          if not decoded:
+              sys.exit("Le fichier de signature décodé est vide.")
+          path = os.path.join(os.environ["RUNNER_TEMP"], "nawody-release.jks")
+          with open(path, "wb") as f:
+              f.write(decoded)
+          print(f"Keystore décodé et non vide ({len(decoded)} octets).")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"ANDROID_KEYSTORE_PATH={path}\\n")
+          PY
 
       - name: Build debug APK and unit tests
         run: gradle :app:assembleDebug :app:testDebugUnitTest
@@ -142,7 +166,7 @@ jobs:
           cp "$out/app-arm64-v8a-debug.apk" nawody-64bits.apk
           cp "$out/app-armeabi-v7a-debug.apk" nawody-32bits.apk
           gh release delete test-apk --cleanup-tag --yes || true
-          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \
-            --prerelease --target "$HEAD_SHA" \
-            --title "NAWODY VPN - version de test" \
+          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \\
+            --prerelease --target "$HEAD_SHA" \\
+            --title "NAWODY VPN - version de test" \\
             --notes "APK de test (debug). Essaie d'abord nawody-64bits.apk."
