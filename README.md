@@ -34,14 +34,14 @@ Objectifs :
 
 | Fonctionnalité | Description | État |
 |---|---|---|
-| Accueil sombre | État, import et liste de profils | 🟡 Écran Compose initial présent ; connexion réelle absente |
+| Accueil sombre | Identité NAWODY, état, raccourcis import, familles de protocoles, profils | 🟡 Interface repensée ; validation visuelle sur appareil à faire |
 | Profils | Liste et conservation locale chiffrée AES-GCM via Android Keystore | 🟡 Liste et persistance initiales ajoutées ; édition/suppression/favoris à faire |
-| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; limites et validation à renforcer |
-| Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
+| Import de fichiers | Sélecteur Android et détection par contenu | 🟡 Import initial ; formats SSH, stunnel, HTTP détectés de façon préliminaire |
+| Import par lien | URI et collage manuel de configurations | 🟡 Collage, éditeur manuel et types de profils ajoutés |
 | Import QR Code | Lecture via Google Code Scanner (Play services), extraction puis détection du profil | 🟡 Intégration compilée par CI ; test sur appareil à faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
 | Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🟡 Adaptateur TUN et cycle de service ajoutés ; validation CI et test serveur à faire |
-| Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
+| Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 Détection/import seulement ; moteur à intégrer |
 | WireGuard | Import et connexion de profils WireGuard | 🔴 À intégrer |
 | OpenVPN | Import et connexion de profils OpenVPN | 🔴 À intégrer |
 | Ping | Mesure réelle vers un serveur/profil, avec timeout | 🔴 À faire |
@@ -104,6 +104,8 @@ Les moteurs ne doivent pas être tous forcés dans une même implémentation tec
 
 ## 4. Formats et compatibilité visés
 
+L’interface propose maintenant les familles V2Ray/Xray, SSH, TLS/SSL (stunnel), TLS/SSL et HTTP. Le détecteur sait reconnaître certains URI et fichiers texte courants ; cela permet de classer et conserver un profil, pas de garantir qu’il soit valide ni de le connecter. L’export actuel enregistre la configuration brute d’un profil individuel.
+
 - Xray : URI `vless://`, `vmess://`, `trojan://`, `ss://` et configurations JSON prises en charge par la version choisie.
 - SSH : paramètres/profils SSH selon un format documenté ; ne pas supposer qu'un fichier arbitraire est compatible.
 - WireGuard : fichier de configuration `.conf`.
@@ -145,11 +147,12 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 
 ### Phase 1 — Modèle de profils et import robuste
 - [x] Créer un modèle de profil initial (id, nom, protocole, source, configuration).
-- [ ] Implémenter les parseurs par protocole avec validation.
+- [x] Première détection des URI SSH/HTTP, de configurations stunnel simples et sélection manuelle du type (validation complète à faire).
 - [ ] Import fichier via Storage Access Framework.
 - [x] Import URI par collage (détection préliminaire uniquement).
 - [x] Intégrer le scan QR via Google Code Scanner ; la donnée scannée passe par le détecteur de format existant (validation stricte encore à faire).
-- [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
+- [x] Ajouter une saisie manuelle, sélection du type et export individuel de configuration.
+- [ ] Ajouter aperçu avant import, validation stricte, édition/suppression et export groupé.
 - [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).
 - [x] Bloquer les nouveaux imports si le déchiffrement Keystore échoue, pour éviter d'écraser les données chiffrées ; récupération/restauration à documenter.
 - [x] Tests unitaires initiaux du détecteur de formats (socle CI) ; couverture protocole complète à faire.
