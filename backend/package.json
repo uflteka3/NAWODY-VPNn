@@ -1,0 +1,12 @@
+{
+  "name": "nawody-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend API foundation for NAWODY VPN",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
