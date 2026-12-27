@@ -132,11 +132,12 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 ## 6. Feuille de route et critères de validation
 
 ### Phase 0 — Dépôt et socle Android
-- [ ] Déposer le projet Android Gradle/Kotlin dans ce dépôt.
-- [ ] Vérifier la synchronisation Gradle et la compilation Debug.
-- [ ] Vérifier l'installation et le lancement sur un appareil Android.
-- [ ] Mettre en place une CI GitHub Actions pour compiler le projet.
-- [ ] Documenter les versions Android, JDK, Gradle et dépendances.
+- [x] Déposer le projet Android Gradle/Kotlin dans ce dépôt.
+- [x] Vérifier la compilation Debug et les tests unitaires sur le commit de base (run `52131151360`).
+- [ ] Vérifier l'installation et le lancement sur un appareil Android réel.
+- [x] Mettre en place une CI GitHub Actions pour compiler le projet.
+- [x] Documenter les versions Android, JDK, Gradle et dépendances.
+- [ ] Confirmer le build du commit incluant le stockage chiffré.
 
 **Validation :** le dépôt contient le code source complet et le build Debug passe sur CI.
 
@@ -144,9 +145,11 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Créer un modèle de profil initial (id, nom, protocole, source, configuration).
 - [ ] Implémenter les parseurs par protocole avec validation.
 - [ ] Import fichier via Storage Access Framework.
-- [x] Import URI par collage (détection préliminaire uniquement).\n- [ ] Import QR Code et validation de la donnée.
+- [x] Import URI par collage (détection préliminaire uniquement).
+- [ ] Import QR Code et validation de la donnée.
 - [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
-- [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).\n- [ ] Prévoir une stratégie de récupération/erreur si la clé Keystore devient indisponible.
+- [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).
+- [ ] Prévoir une stratégie de récupération/erreur si la clé Keystore devient indisponible.
 - [ ] Ajouter tests unitaires des parseurs.
 
 **Validation :** les profils valides sont enregistrés et réaffichés après redémarrage ; les entrées invalides sont refusées sans crash ni fuite de secret.
@@ -216,19 +219,24 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 ## 8. État du dépôt vérifié
 
 - [x] Dépôt GitHub `uflteka3/NAWODY-VPN` repéré.
-- [x] Dépôt initial vide constaté avant création de ce README.
-- [x] Cahier des charges et feuille de route rédigés.
-- [ ] Projet Android complet présent dans le dépôt.
-- [ ] Compilation CI vérifiée.
-- [ ] Premier moteur VPN intégré et testé.
-
-Le prototype préparatoire évoqué dans les échanges précédents n'est pas considéré comme intégré au dépôt ni comme un VPN fonctionnel tant que ses fichiers et ses tests n'ont pas été vérifiés ici.
+- [x] Projet Android initial présent (`app/`, Gradle, Kotlin, Jetpack Compose).
+- [x] CI GitHub Actions configurée ; premier build Debug et tests unitaires réussis (run `52131151360`).
+- [ ] Build du commit de persistance chiffrée à confirmer.
+- [ ] Installation sur appareil Android réel à vérifier.
+- [ ] Aucun moteur VPN opérationnel intégré ; le service déclaré ne crée pas encore de TUN.
 
 ---
 
 ## 9. Journal des changements
 
-### 2026-12-27 — Socle Android et persistance initiale\n- Ajout du projet Android Kotlin/Compose, du service VPN déclaré et du workflow CI.\n- Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).\n- Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.\n- Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.\n- Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.\n\n### 2026-12-27 — Initialisation du cahier des charges
+### 2026-12-27 — Socle Android et persistance initiale
+- Ajout du projet Android Kotlin/Compose, du service VPN déclaré et du workflow CI.
+- Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).
+- Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.
+- Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
+- Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
+
+### 2026-12-27 — Initialisation du cahier des charges
 - Création du README de référence.
 - Définition du périmètre : client Android universel, multi-moteurs.
 - Ajout des fonctionnalités, architecture, exigences de sécurité et phases.
