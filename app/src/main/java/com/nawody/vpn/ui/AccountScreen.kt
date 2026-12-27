@@ -55,8 +55,8 @@ fun AccountScreen(
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Connecté", color = teal, fontWeight = FontWeight.Bold)
                     Text(signedInEmail, style = MaterialTheme.typography.titleMedium)
-                    Text("Ton compte est prêt. La synchronisation des profils sera activée après la mise en place d'une clé de récupération multi-appareils.", color = Color.DarkGray)
-                    OutlinedTextField(value = recoveryPhrase, onValueChange = { recoveryPhrase = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Phrase de récupération (16 caractères minimum)") }, enabled = !busy, singleLine = true)
+                    Text("Ton compte est prêt. La sauvegarde est chiffrée sur ton téléphone avant son envoi.", color = Color.DarkGray)
+                    OutlinedTextField(value = recoveryPhrase, onValueChange = { recoveryPhrase = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Phrase de récupération (16 caractères minimum)") }, enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation())
                     Text("Garde cette phrase secrète hors de ton téléphone. Elle est nécessaire pour restaurer tes profils sur un autre appareil.", color = Color.DarkGray)
                     Button(onClick = { onBackup(recoveryPhrase) }, enabled = !busy && recoveryPhrase.length >= 16, modifier = Modifier.fillMaxWidth()) { Text("SAUVEGARDER LES PROFILS") }
                     OutlinedButton(onClick = { onRestore(recoveryPhrase) }, enabled = !busy && recoveryPhrase.length >= 16, modifier = Modifier.fillMaxWidth()) { Text("RESTAURER LES PROFILS") }
@@ -95,8 +95,8 @@ fun AccountScreen(
         Spacer(Modifier.height(4.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Synchronisation des profils", fontWeight = FontWeight.Bold)
-                Text("Pas encore activée. Tes configurations restent chiffrées sur cet appareil. Nous devons d'abord ajouter une clé de récupération pour permettre leur restauration sur un autre téléphone.", color = Color.DarkGray)
+                Text("Protection des sauvegardes", fontWeight = FontWeight.Bold)
+                Text("La phrase de récupération n’est jamais envoyée au serveur. Sans elle, les sauvegardes ne peuvent pas être déchiffrées. Conserve-la dans un endroit sûr.", color = Color.DarkGray)
             }
         }
     }
