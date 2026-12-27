@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 var notice by remember { mutableStateOf("Chargement des profils…") }
+                var storageReady by remember { mutableStateOf(false) }
                 var showPaste by remember { mutableStateOf(false) }
                 var pasted by remember { mutableStateOf("") }
 
@@ -56,6 +57,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun addProfile(profile: Profile) {
+                    if (!storageReady) {
+                        notice = "Stockage sécurisé indisponible : import bloqué pour préserver les profils existants."
+                        return
+                    }
                     if (profiles.none { it.rawConfig == profile.rawConfig }) {
                         profiles.add(profile)
                         persistProfiles()
@@ -70,9 +75,11 @@ class MainActivity : ComponentActivity() {
                         withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).load() }
                     }.onSuccess { saved ->
                         profiles.addAll(saved)
+                        storageReady = true
                         notice = if (saved.isEmpty()) "Importe un profil pour commencer." else "${saved.size} profil(s) chargé(s) depuis le stockage chiffré."
                     }.onFailure {
-                        notice = "Lecture du stockage sécurisé impossible."
+                        storageReady = false
+                        notice = "Lecture du stockage sécurisé impossible. Les données existantes sont conservées ; nouvel import bloqué."
                     }
                 }
 
