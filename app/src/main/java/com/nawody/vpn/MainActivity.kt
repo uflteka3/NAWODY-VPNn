@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nawody.vpn.data.ConfigParser
+import com.nawody.vpn.data.ApiStatusClient
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.vpn.NawodyVpnService
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 var notice by remember { mutableStateOf("Chargement des profils…") }
+                var apiStatusMessage by remember { mutableStateOf("Vérification du serveur…") }
+                var apiOnline by remember { mutableStateOf(false) }
                 var tunnelStatus by remember { mutableStateOf("Aucun tunnel actif") }
                 var storageReady by remember { mutableStateOf(false) }
                 var showPaste by remember { mutableStateOf(false) }
@@ -142,6 +145,18 @@ class MainActivity : ComponentActivity() {
                     }.onFailure {
                         storageReady = false
                         notice = "Lecture du stockage sécurisé impossible. Les données existantes sont conservées ; nouvel import bloqué."
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    runCatching {
+                        withContext(Dispatchers.IO) { ApiStatusClient.check() }
+                    }.onSuccess { status ->
+                        apiOnline = status.online
+                        apiStatusMessage = status.message
+                    }.onFailure {
+                        apiOnline = false
+                        apiStatusMessage = "API indisponible • vérifie ta connexion"
                     }
                 }
 
@@ -246,6 +261,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(7.dp)) { Row(Modifier.padding(15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Icon(Icons.Outlined.Info, null, tint = teal); Spacer(Modifier.width(10.dp)); Text("NAWODY VPN • Client multi-protocole", color = Color.DarkGray) } }
+                                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(7.dp)) {
+                                    Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Cloud, null, tint = if (apiOnline) teal else Color.Gray)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text("SERVEUR NAWODY", color = Color.DarkGray, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text(apiStatusMessage, color = if (apiOnline) teal else Color.Gray, fontSize = 13.sp)
+                                        }
+                                    }
+                                }
                                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Text("PROFILS (" + profiles.size + ")", Modifier.weight(1f), color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold); IconButton(onClick = { exportAllLauncher.launch("nawody-profils.txt") }, enabled = profiles.isNotEmpty()) { Icon(Icons.Outlined.FileDownload, "Exporter tout", tint = teal) } }
                                 if (profiles.isEmpty()) Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Outlined.CloudUpload, null, tint = teal, modifier = Modifier.size(40.dp)); Text("Aucune configuration", color = ink, fontWeight = FontWeight.Bold); Text("Importe un fichier ou colle une configuration.", color = Color.Gray) } }
                                 profiles.forEach { profile ->
