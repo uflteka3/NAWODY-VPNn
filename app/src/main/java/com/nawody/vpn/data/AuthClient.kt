@@ -55,20 +55,28 @@ object AuthClient {
     }
 
     fun backupProfiles(context: Context, profiles: List<Profile>, phrase: CharArray) {
-        val session = loadSession(context) ?: error("Connecte-toi à ton compte.")
-        ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
+        var session = loadSession(context) ?: error("Connecte-toi à ton compte.")
+        try {
+            ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
+        } catch (error: ApiException) {
+            if (error.statusCode != 401) throw error
+            val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))
+            saveSession(context, renewed, session.optJSONObject("user"))
+            session = loadSession(context) ?: error("Session indisponible.")
+            ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
+        }
     }
 
     fun restoreProfiles(context: Context, phrase: CharArray): List<Profile> {
         var session = loadSession(context) ?: error("Connecte-toi à ton compte.")
-        var token = session.getString("accessToken")
-        try { return ProfileSyncClient.restore(phrase, token) } catch (error: Exception) {
-            if (error.message?.contains("401") != true) throw error
+        try {
+            return ProfileSyncClient.restore(phrase, session.getString("accessToken"))
+        } catch (error: ApiException) {
+            if (error.statusCode != 401) throw error
             val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))
             saveSession(context, renewed, session.optJSONObject("user"))
             session = loadSession(context) ?: error("Session indisponible.")
-            token = session.getString("accessToken")
-            return ProfileSyncClient.restore(phrase, token)
+            return ProfileSyncClient.restore(phrase, session.getString("accessToken"))
         }
     }
 
