@@ -5,7 +5,7 @@
 **Nom :** NAWODY VPN  
 **Plateforme cible :** Android  
 **Langue du projet :** Français (interface et documentation initiales)  
-**État global :** socle Android présent ; première compilation CI et tests unitaires réussis ; persistance chiffrée ajoutée, validation CI de cette évolution en attente  
+**État global :** socle Android présent ; première compilation CI et tests unitaires réussis ; persistance chiffrée et scan QR validés par CI ; intégration de la compilation libXray en cours  
 **Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
 
 ---
@@ -38,7 +38,7 @@ Objectifs :
 | Profils | Liste et conservation locale chiffrée AES-GCM via Android Keystore | 🟡 Liste et persistance initiales ajoutées ; édition/suppression/favoris à faire |
 | Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; limites et validation à renforcer |
 | Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
-| Import QR Code | Lecture via Google Code Scanner (Play services), extraction puis détection du profil | 🟡 Intégration ajoutée ; validation build et test sur appareil à faire |
+| Import QR Code | Lecture via Google Code Scanner (Play services), extraction puis détection du profil | 🟡 Intégration compilée par CI ; test sur appareil à faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
 | Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🔴 À intégrer |
 | Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
@@ -221,9 +221,10 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Dépôt GitHub `uflteka3/NAWODY-VPN` repéré.
 - [x] Projet Android initial présent (`app/`, Gradle, Kotlin, Jetpack Compose).
 - [x] CI GitHub Actions configurée ; premier build Debug et tests unitaires réussis (run `52131151360`).
-- [ ] Build du commit incluant le stockage chiffré et le scan QR à confirmer.
+- [x] Build et tests unitaires du stockage chiffré et du scan QR validés sur le commit `2f8040f`.
+- [ ] Valider le nouveau pipeline de compilation de libXray et l'assemblage AAR.
 - [ ] Installation sur appareil Android réel à vérifier.
-- [ ] Aucun moteur VPN opérationnel intégré ; le service déclaré ne crée pas encore de TUN.
+- [ ] libXray est ajouté comme dépendance native construite depuis le tag amont épinglé ; l'adaptateur, la création TUN et la connexion réelle ne sont pas encore implémentés.
 
 ---
 
@@ -233,7 +234,9 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - Ajout du projet Android Kotlin/Compose, du service VPN déclaré et du workflow CI.
 - Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).
 - Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.
-- Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) sans permission caméra dédiée ; test sur appareil et build CI de cette évolution en attente.
+- Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) ; build CI réussi sur le commit `2f8040f`, test sur appareil à faire.
+- CI étendue pour construire l'AAR Android depuis le tag amont libXray `v1.261222.0` avec Go 1.27.5 et NDK r30 ; résultat du nouveau pipeline en attente.
+- Durcissement du chargement des profils : si le déchiffrement échoue, l'application bloque les nouveaux imports pour éviter d'écraser les données chiffrées existantes.
 - Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
 - Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
 
