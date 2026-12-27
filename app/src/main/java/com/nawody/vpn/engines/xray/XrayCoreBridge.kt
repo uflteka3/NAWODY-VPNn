@@ -1,5 +1,6 @@
 package com.nawody.vpn.engines.xray
 
+import libXray.DialerController
 import libXray.LibXray
 import org.json.JSONObject
 
@@ -12,6 +13,26 @@ import org.json.JSONObject
  */
 object XrayCoreBridge {
     private const val API_VERSION = 3
+    @Volatile private var socketController: DialerController? = null
+
+    /**
+     * Registers Android's VPN socket-protection callback before any Xray start.
+     * Keep the controller strongly referenced: gomobile retains the callback.
+     */
+    fun installSocketProtection(protect: (Int) -> Boolean) {
+        val controller = object : DialerController {
+            override fun protectFd(fd: Long): Boolean = protect(fd.toInt())
+        }
+        socketController = controller
+        LibXray.registerDialerController(controller)
+    }
+
+    /** Configure Go's process resolver before runXray; endpoint must be numeric IP:port. */
+    fun configureDns(server: String) {
+        val controller = socketController
+            ?: throw IllegalStateException("Protection des sockets non initialisée")
+        LibXray.setDNS(controller, server)
+    }
 
     /** Converts supported Xray share links into a validated Xray outbound projection. */
     fun convertShareLinksToXrayJson(shareText: String): String {
