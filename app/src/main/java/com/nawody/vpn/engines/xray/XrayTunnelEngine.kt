@@ -1,9 +1,6 @@
 package com.nawody.vpn.engines.xray
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import com.nawody.vpn.data.Profile
@@ -30,13 +27,6 @@ class XrayTunnelEngine : TunnelEngine {
         require(supports(profile)) { "Ce profil ne peut pas être traité par le moteur Xray." }
         disconnect()
 
-        val network = findPhysicalNetwork(context)
-        val interfaceName = context.getSystemService(ConnectivityManager::class.java)
-            .getLinkProperties(network)?.interfaceName
-            ?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Impossible de déterminer l'interface réseau physique.")
-        vpnService.setUnderlyingNetworks(arrayOf(network))
-
         var tun: ParcelFileDescriptor? = null
         try {
             val projection = XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
@@ -55,16 +45,15 @@ class XrayTunnelEngine : TunnelEngine {
 
             XrayCoreBridge.installSocketProtection { fd -> vpnService.protect(fd) }
             XrayCoreBridge.configureDns(DNS_ENDPOINT)
-            val config = XrayConfigFactory.build(projection, establishedTun.fd, interfaceName)
+            val config = XrayConfigFactory.build(projection, establishedTun.fd)
             XrayCoreBridge.validateConfig(config)
             XrayCoreBridge.start(config)
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
-            XraySession(establishedTun, vpnService).also { activeSession = it }
+            XraySession(establishedTun).also { activeSession = it }
         } catch (error: Throwable) {
             runCatching { XrayCoreBridge.stop() }
             runCatching { tun?.close() }
-            vpnService.setUnderlyingNetworks(null)
             throw error
         }
     }
@@ -78,34 +67,8 @@ class XrayTunnelEngine : TunnelEngine {
         }
     }
 
-    private fun findPhysicalNetwork(context: Context): Network {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-        val active = manager.activeNetwork
-        if (active != null) {
-            val caps = manager.getNetworkCapabilities(active)
-            val iface = manager.getLinkProperties(active)?.interfaceName
-            if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                !iface.isNullOrBlank()
-            ) return active
-        }
-
-        val candidates = manager.allNetworks.mapNotNull { network ->
-            val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            ) return@mapNotNull null
-            val iface = manager.getLinkProperties(network)?.interfaceName
-                ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Triple(network, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED), iface)
-        }
-        return candidates.maxByOrNull { if (it.second) 1 else 0 }?.first
-            ?: throw IllegalStateException("Aucun réseau physique Internet disponible.")
-    }
-
     private class XraySession(
-        private val tun: ParcelFileDescriptor,
-        private val vpnService: VpnService
+        private val tun: ParcelFileDescriptor
     ) : EngineSession {
         @Volatile private var closed = false
         override val isConnected: Boolean get() = !closed
@@ -118,7 +81,6 @@ class XrayTunnelEngine : TunnelEngine {
                     XrayCoreBridge.stop()
                 } finally {
                     runCatching { tun.close() }
-                    vpnService.setUnderlyingNetworks(null)
                 }
             }
         }
