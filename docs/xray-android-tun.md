@@ -8,6 +8,7 @@ Statut : étude du contrat amont, aucune connexion VPN réelle implémentée.
 - API d'appel : `LibXray.invoke(String)`, enveloppe JSON `apiVersion: 3`.
 - Android `VpnService.Builder.establish()` fournit un descripteur TUN.
 - Xray Android lit ce FD depuis l'objet `env` situé à la racine du JSON Xray, clé `xray.tun.fd`. Un champ `env` ajouté à l'enveloppe Invoke est sans effet.
+- Sur Android, `autoOutboundsInterface` doit désigner le nom de l'interface réseau physique utilisée par Xray : l'implémentation Android ne prend pas en charge la sélection automatique. La stratégie de choix et les changements Wi-Fi/mobile devront donc être gérés explicitement.
 - Le code Android de Xray du tag amont duplique le FD avant de l'utiliser ; l'application conserve donc la propriété de son descripteur et doit le fermer lors du teardown.
 - Le wrapper Android libXray expose `RegisterDialerController`, `RegisterListenerController`, `SetDNS` et `ResetDNS`. Les contrôleurs doivent déléguer à `VpnService.protect(fd)` pour éviter les boucles de routage.
 - `SetDNS` configure le résolveur Go au niveau du processus. Il doit être appelé avant `runXray` avec un endpoint IP:port adapté et `ResetDNS` après l'arrêt du moteur.
@@ -26,7 +27,7 @@ Statut : étude du contrat amont, aucune connexion VPN réelle implémentée.
 
 ## Points non encore validés
 
-- Les signatures Java/Kotlin générées par gomobile pour les interfaces et méthodes de contrôleur doivent être inspectées dans l'AAR construit par CI avant utilisation.
+- Les signatures Java/Kotlin générées par gomobile pour les interfaces et méthodes de contrôleur doivent être inspectées dans l'AAR construit par CI avant utilisation. Le workflow CI a maintenant une étape `javap` qui imprime ces signatures après génération de l'AAR.
 - La configuration d'inbound TUN exacte doit être validée contre le Xray-core embarqué par ce tag, et non contre une documentation de branche mobile.
 - Les adresses, routes, DNS, MTU, comportement IPv6 et protection socket doivent être testés sur appareils Android réels.
 - Il faut prouver le passage de trafic réel, les fuites DNS/IPv6, la reconnexion et l'arrêt propre avant de déclarer le moteur utilisable.
