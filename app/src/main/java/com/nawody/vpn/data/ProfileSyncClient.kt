@@ -50,7 +50,7 @@ object ProfileSyncClient {
         val rows = response.optJSONArray("profiles") ?: JSONArray()
         val envelope = (0 until rows.length()).map { rows.getJSONObject(it) }
             .firstOrNull { it.optString("id") == BUNDLE_ID }
-            ?.optJSONObject("encryptedProfile") ?: return emptyList()
+            ?.optJSONObject("encryptedProfile") ?: error("Aucune sauvegarde trouvée pour ce compte.")
         require(envelope.optInt("version") == 1 && envelope.optString("algorithm") == "AES-256-GCM") { "Format de sauvegarde inconnu." }
         require(envelope.optString("kdf") == "PBKDF2-HMAC-SHA256" && envelope.optInt("iterations") == ITERATIONS) { "Paramètres de dérivation invalides." }
         val salt = decode(envelope.getString("salt"))
