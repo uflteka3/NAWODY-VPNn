@@ -13,25 +13,35 @@ import org.json.JSONObject
  */
 object XrayCoreBridge {
     private const val API_VERSION = 3
-    @Volatile private var socketController: DialerController? = null
+    @Volatile private var socketProtector: ((Int) -> Boolean)? = null
+    @Volatile private var dialerRegistered = false
+
+    // libXray retains this single controller for the lifetime of the process.
+    // The callback reads the latest protector so a new VpnService instance can replace it.
+    private val dialerController: DialerController by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        object : DialerController {
+            override fun protectFd(fd: Long): Boolean =
+                socketProtector?.invoke(fd.toInt()) ?: false
+        }
+    }
 
     /**
-     * Registers Android's VPN socket-protection callback before any Xray start.
-     * Keep the controller strongly referenced: gomobile retains the callback.
+     * Installs/replaces Android's socket-protection callback. libXray receives
+     * the controller exactly once; only its delegated protect function changes.
      */
+    @Synchronized
     fun installSocketProtection(protect: (Int) -> Boolean) {
-        val controller = object : DialerController {
-            override fun protectFd(fd: Long): Boolean = protect(fd.toInt())
+        socketProtector = protect
+        if (!dialerRegistered) {
+            LibXray.registerDialerController(dialerController)
+            dialerRegistered = true
         }
-        socketController = controller
-        LibXray.registerDialerController(controller)
     }
 
     /** Configure Go's process resolver before runXray; endpoint must be numeric IP:port. */
     fun configureDns(server: String) {
-        val controller = socketController
-            ?: throw IllegalStateException("Protection des sockets non initialisée")
-        LibXray.setDNS(controller, server)
+        check(dialerRegistered) { "Protection des sockets non initialisée" }
+        LibXray.setDNS(dialerController, server)
     }
 
     /** Converts supported Xray share links into a validated Xray outbound projection. */
