@@ -19,7 +19,7 @@ object ConfigParser {
         val raw = input.trim()
         if (raw.isEmpty()) return null
 
-        val protocol = selectedProtocol?.let(::normalizeSelectedProtocol) ?: detect(raw)
+        val protocol = selectedProtocol?.let { normalizeSelectedProtocol(it, raw) } ?: detect(raw)
         val fragment = raw.substringAfter("#", "").substringBefore("\n")
             .takeIf { it.isNotBlank() && "://" in raw }
         val fallbackName = when (protocol) {
@@ -35,8 +35,8 @@ object ConfigParser {
         )
     }
 
-    private fun normalizeSelectedProtocol(value: String): String = when (value) {
-        "V2Ray / Xray" -> "V2Ray / Xray"
+    private fun normalizeSelectedProtocol(value: String, raw: String): String = when (value) {
+        "V2Ray / Xray" -> detect(raw).takeIf { it in setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON") } ?: "Xray JSON"
         "TLS/SSL (stunnel)" -> "TLS/SSL (stunnel)"
         else -> value
     }
