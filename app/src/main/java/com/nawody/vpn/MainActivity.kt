@@ -3,6 +3,9 @@ package com.nawody.vpn
 import android.app.Activity
 import android.net.VpnService
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -43,7 +46,26 @@ class MainActivity : ComponentActivity() {
                             .build()
                     )
                 }
+
+                DisposableEffect(Unit) {
+                    val receiver = object : BroadcastReceiver() {
+                        override fun onReceive(context: Context?, intent: Intent?) {
+                            val state = intent?.getStringExtra(NawodyVpnService.EXTRA_STATE) ?: return
+                            tunnelStatus = state
+                            notice = state
+                        }
+                    }
+                    val filter = IntentFilter(NawodyVpnService.ACTION_STATE)
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        registerReceiver(receiver, filter)
+                    }
+                    onDispose { unregisterReceiver(receiver) }
+                }
                 var notice by remember { mutableStateOf("Chargement des profils…") }
+                var tunnelStatus by remember { mutableStateOf("Aucun tunnel actif") }
                 var storageReady by remember { mutableStateOf(false) }
                 var showPaste by remember { mutableStateOf(false) }
                 var pasted by remember { mutableStateOf("") }
@@ -58,6 +80,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                     else startService(serviceIntent)
+                    tunnelStatus = "Connexion en cours…"
                     notice = "Démarrage du moteur Xray demandé pour ${profile.name}."
                 }
 
@@ -133,6 +156,7 @@ class MainActivity : ComponentActivity() {
                         Intent(this@MainActivity, NawodyVpnService::class.java)
                             .setAction(NawodyVpnService.ACTION_DISCONNECT)
                     )
+                    tunnelStatus = "Arrêt en cours…"
                     notice = "Arrêt du tunnel demandé."
                 }
 
@@ -143,8 +167,8 @@ class MainActivity : ComponentActivity() {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                                 Text("ÉTAT", style = MaterialTheme.typography.labelMedium)
-                                Text("Prêt à configurer", style = MaterialTheme.typography.titleLarge)
-                                Text("Aucun tunnel actif")
+                                Text(tunnelStatus, style = MaterialTheme.typography.titleLarge)
+                                Text("État communiqué par le service VPN")
                                 OutlinedButton(onClick = { requestDisconnect() }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Déconnecter")
                                 }
