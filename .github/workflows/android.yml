@@ -61,10 +61,11 @@ jobs:
         run: |
           unzip -p app/libs/libXray.aar classes.jar > /tmp/libxray-classes.jar
           jar tf /tmp/libxray-classes.jar | sort
+          mkdir -p app/build
           for class in libXray.LibXray libXray.DialerController libXray.ProcessFinder; do
             if jar tf /tmp/libxray-classes.jar | grep -q "${class//.//}.class"; then
-              echo "===== $class ====="
-              javap -classpath /tmp/libxray-classes.jar -public "$class"
+              echo "===== $class =====" | tee -a app/build/libxray-api.txt
+              javap -classpath /tmp/libxray-classes.jar -public "$class" | tee -a app/build/libxray-api.txt
             fi
           done
 
@@ -79,6 +80,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nawody-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/libxray-api.txt
           if-no-files-found: error
           retention-days: 7
