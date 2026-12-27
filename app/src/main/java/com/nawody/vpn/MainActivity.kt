@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                             withContext(Dispatchers.IO) { AuthClient.backupProfiles(this@MainActivity, profiles.toList(), secret) }
                         }.onSuccess { accountMessage = "Sauvegarde chiffrée terminée." }
                             .onFailure { error -> accountMessage = error.message ?: "Sauvegarde impossible." }
-                        secret.fill('\\u0000')
+                        secret.fill('\u0000')
                         accountBusy = false
                     }
                 }
@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity() {
                             accountMessage = "${restored.size} profil(s) restauré(s) et enregistrés sur cet appareil."
                             notice = accountMessage
                         }.onFailure { error -> accountMessage = error.message ?: "Restauration impossible." }
-                        secret.fill('\\u0000')
+                        secret.fill('\u0000')
                         accountBusy = false
                     }
                 }
