@@ -38,7 +38,7 @@ Objectifs :
 | Profils | Liste et conservation locale chiffrée AES-GCM via Android Keystore | 🟡 Liste et persistance initiales ajoutées ; édition/suppression/favoris à faire |
 | Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; limites et validation à renforcer |
 | Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
-| Import QR Code | Lecture QR et validation de la donnée | 🔴 À faire |
+| Import QR Code | Lecture via Google Code Scanner (Play services), extraction puis détection du profil | 🟡 Intégration ajoutée ; validation build et test sur appareil à faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
 | Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🔴 À intégrer |
 | Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
@@ -146,7 +146,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [ ] Implémenter les parseurs par protocole avec validation.
 - [ ] Import fichier via Storage Access Framework.
 - [x] Import URI par collage (détection préliminaire uniquement).
-- [ ] Import QR Code et validation de la donnée.
+- [x] Intégrer le scan QR via Google Code Scanner ; la donnée scannée passe par le détecteur de format existant (validation stricte encore à faire).
 - [ ] Ajouter aperçu avant import, erreurs compréhensibles et dédoublonnage.
 - [x] Ajouter une persistance locale chiffrée AES-GCM avec clé Android Keystore (validation CI en cours).
 - [ ] Prévoir une stratégie de récupération/erreur si la clé Keystore devient indisponible.
@@ -221,7 +221,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Dépôt GitHub `uflteka3/NAWODY-VPN` repéré.
 - [x] Projet Android initial présent (`app/`, Gradle, Kotlin, Jetpack Compose).
 - [x] CI GitHub Actions configurée ; premier build Debug et tests unitaires réussis (run `52131151360`).
-- [ ] Build du commit de persistance chiffrée à confirmer.
+- [ ] Build du commit incluant le stockage chiffré et le scan QR à confirmer.
 - [ ] Installation sur appareil Android réel à vérifier.
 - [ ] Aucun moteur VPN opérationnel intégré ; le service déclaré ne crée pas encore de TUN.
 
@@ -233,6 +233,7 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - Ajout du projet Android Kotlin/Compose, du service VPN déclaré et du workflow CI.
 - Premier run CI : compilation Debug et tests unitaires réussis (run `52131151360`, commit `941683612625afcd2bd7bf6c2e2e258eada991c2`).
 - Ajout de `ProfileStore.kt` : stockage local chiffré AES-GCM, clé conservée dans Android Keystore.
+- Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) sans permission caméra dédiée ; test sur appareil et build CI de cette évolution en attente.
 - Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
 - Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
 
