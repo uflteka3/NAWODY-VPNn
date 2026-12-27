@@ -47,15 +47,19 @@ class NawodyVpnService : VpnService() {
         connecting = true
         createNotificationChannel()
         startAsForeground(buildNotification("Connexion Xray en cours…"))
+        publishState("Connexion en cours…")
         serviceScope.launch {
             try {
                 val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
                 xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
                 updateNotification("Tunnel Xray actif")
+                publishState("Tunnel Xray actif")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                updateNotification("Échec VPN : ${error.message ?: "erreur inconnue"}")
+                val failure = "Échec VPN : ${error.message ?: "erreur inconnue"}"
+                updateNotification(failure)
+                publishState(failure)
                 runCatching { xrayEngine.disconnect() }
                 setUnderlyingNetworks(null)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -70,6 +74,7 @@ class NawodyVpnService : VpnService() {
         serviceScope.launch {
             runCatching { xrayEngine.disconnect() }
             setUnderlyingNetworks(null)
+            publishState("Aucun tunnel actif")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
@@ -120,6 +125,14 @@ class NawodyVpnService : VpnService() {
             .build()
     }
 
+    private fun publishState(message: String) {
+        sendBroadcast(
+            Intent(ACTION_STATE)
+                .setPackage(packageName)
+                .putExtra(EXTRA_STATE, message)
+        )
+    }
+
     private fun updateNotification(message: String) {
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(message))
@@ -142,9 +155,11 @@ class NawodyVpnService : VpnService() {
     companion object {
         const val ACTION_CONNECT = "com.nawody.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.nawody.vpn.action.DISCONNECT"
+        const val ACTION_STATE = "com.nawody.vpn.action.STATE"
         const val EXTRA_RAW_CONFIG = "com.nawody.vpn.extra.RAW_CONFIG"
         const val EXTRA_PROTOCOL = "com.nawody.vpn.extra.PROTOCOL"
         const val EXTRA_NAME = "com.nawody.vpn.extra.NAME"
+        const val EXTRA_STATE = "com.nawody.vpn.extra.STATE"
         private const val CHANNEL_ID = "nawody_vpn"
         private const val NOTIFICATION_ID = 701
     }
