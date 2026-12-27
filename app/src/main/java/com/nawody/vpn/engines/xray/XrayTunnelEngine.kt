@@ -69,10 +69,13 @@ class XrayTunnelEngine : TunnelEngine {
         }
     }
 
-    override suspend fun disconnect() = withContext(Dispatchers.IO) {
-        val session = activeSession
-        activeSession = null
-        session?.close()
+    override suspend fun disconnect() {
+        withContext(Dispatchers.IO) {
+            val session = activeSession
+            activeSession = null
+            session?.close()
+            Unit
+        }
     }
 
     private fun findPhysicalNetwork(context: Context): Network {
