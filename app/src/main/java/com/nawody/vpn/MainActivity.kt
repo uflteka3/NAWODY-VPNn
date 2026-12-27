@@ -217,10 +217,11 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             withContext(Dispatchers.IO) { AuthClient.restoreProfiles(this@MainActivity, secret) }
                         }.onSuccess { restored ->
+                            val merged = profiles.toList().filterNot { local -> restored.any { it.id == local.id } } + restored
                             profiles.clear()
-                            profiles.addAll(restored)
-                            withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).save(restored) }
-                            accountMessage = "${restored.size} profil(s) restauré(s) et enregistrés sur cet appareil."
+                            profiles.addAll(merged)
+                            withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).save(merged) }
+                            accountMessage = "${restored.size} profil(s) restauré(s), ${merged.size} au total après fusion."
                             notice = accountMessage
                         }.onFailure { error -> accountMessage = error.message ?: "Restauration impossible." }
                         secret.fill('\u0000')
