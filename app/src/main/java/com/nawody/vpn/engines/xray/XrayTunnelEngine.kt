@@ -6,6 +6,8 @@ import android.os.ParcelFileDescriptor
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.engines.EngineSession
 import com.nawody.vpn.engines.TunnelEngine
+import com.nawody.vpn.vpn.TunnelPhase
+import com.nawody.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -29,7 +31,10 @@ class XrayTunnelEngine : TunnelEngine {
 
         var tun: ParcelFileDescriptor? = null
         try {
+            progress("Préparation de la configuration Xray…", profile)
             val projection = XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
+            progress("Configuration convertie. Création de l’interface VPN…", profile)
+
             val builder = vpnService.Builder()
                 .setSession("NAWODY VPN")
                 .setMtu(XrayConfigFactory.DEFAULT_MTU)
@@ -42,20 +47,38 @@ class XrayTunnelEngine : TunnelEngine {
             val establishedTun = builder.establish()
                 ?: throw IllegalStateException("Android a refusé de créer l'interface TUN.")
             tun = establishedTun
+            progress("Interface TUN créée. Protection des connexions…", profile)
 
             XrayCoreBridge.installSocketProtection { fd -> vpnService.protect(fd) }
+            progress("Protection des sockets configurée. Configuration DNS…", profile)
             XrayCoreBridge.configureDns(DNS_ENDPOINT)
+
+            progress("Construction de la configuration du tunnel…", profile)
             val config = XrayConfigFactory.build(projection, establishedTun.fd)
+            progress("Vérification de la configuration Xray…", profile)
             XrayCoreBridge.validateConfig(config)
+
+            progress("Démarrage du moteur Xray…", profile)
             XrayCoreBridge.start(config)
+            progress("Vérification du démarrage Xray…", profile)
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
+            progress("Moteur Xray démarré. Vérification du trafic à effectuer.", profile)
             XraySession(establishedTun).also { activeSession = it }
         } catch (error: Throwable) {
+            VpnState.publish(
+                TunnelPhase.CONNECTING,
+                "Diagnostic Xray : ${error.javaClass.simpleName} — ${error.message ?: "erreur sans détail"}",
+                profile.name
+            )
             runCatching { XrayCoreBridge.stop() }
             runCatching { tun?.close() }
             throw error
         }
+    }
+
+    private fun progress(message: String, profile: Profile) {
+        VpnState.publish(TunnelPhase.CONNECTING, message, profile.name)
     }
 
     override suspend fun disconnect() {
