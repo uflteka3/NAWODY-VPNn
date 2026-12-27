@@ -271,7 +271,23 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 
 ---
 
-## 10. Informations du dépôt
+## 10. API comptes et synchronisation (backend)
+
+- [x] API Node avec endpoints d'inscription, connexion, renouvellement/révocation de session et compte courant.
+- [x] Hash des mots de passe scrypt ; access tokens courts ; refresh tokens stockés hachés et rotatifs.
+- [x] API de synchronisation des profils sous forme d'enveloppes chiffrées AES-256-GCM ; aucune configuration VPN en clair côté serveur.
+- [x] Base PostgreSQL Free créée sur Render (`nawody-db`, Francfort, PostgreSQL 18) ; statut `available` au 2026-12-27.
+- [ ] Renseigner `DATABASE_URL` (Internal Database URL) dans l'environnement du service Render et `JWT_SECRET` (secret aléatoire) avant d'activer les routes de comptes.
+- [ ] Développer côté Android le chiffrement de bout en bout et une stratégie de récupération/partage de clé entre appareils.
+- [ ] Vérification e-mail, récupération de mot de passe, MFA, rate limiting partagé, sauvegardes et tests de sécurité avant production.
+
+Documentation : [`docs/api-auth-and-sync.md`](docs/api-auth-and-sync.md).
+
+**Important :** le Keystore Android est local à un appareil ; il ne suffit pas pour déchiffrer des profils synchronisés sur un second appareil. Ne jamais envoyer de profils en clair à l'API.
+
+---
+
+## 11. Informations du dépôt
 
 - Dépôt : [uflteka3/NAWODY-VPN](https://github.com/uflteka3/NAWODY-VPN)
 - Branche de travail initiale : `main`
