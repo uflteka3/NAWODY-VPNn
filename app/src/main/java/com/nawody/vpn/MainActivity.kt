@@ -2,6 +2,8 @@ package com.nawody.vpn
 
 import android.app.Activity
 import android.net.VpnService
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.nawody.vpn.data.ConfigParser
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.data.ProfileStore
+import com.nawody.vpn.vpn.NawodyVpnService
 import com.nawody.vpn.ui.theme.NawodyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +47,19 @@ class MainActivity : ComponentActivity() {
                 var storageReady by remember { mutableStateOf(false) }
                 var showPaste by remember { mutableStateOf(false) }
                 var pasted by remember { mutableStateOf("") }
+                var pendingConnection by remember { mutableStateOf<Profile?>(null) }
+
+                fun startVpn(profile: Profile) {
+                    val serviceIntent = Intent(this@MainActivity, NawodyVpnService::class.java).apply {
+                        action = NawodyVpnService.ACTION_CONNECT
+                        putExtra(NawodyVpnService.EXTRA_RAW_CONFIG, profile.rawConfig)
+                        putExtra(NawodyVpnService.EXTRA_PROTOCOL, profile.protocol)
+                        putExtra(NawodyVpnService.EXTRA_NAME, profile.name)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                    else startService(serviceIntent)
+                    notice = "Démarrage du moteur Xray demandé pour ${profile.name}."
+                }
 
                 fun persistProfiles() {
                     val snapshot = profiles.toList()
@@ -92,7 +108,32 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { notice = "Lecture impossible : ${it.message ?: "erreur"}" }
                 }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                    notice = if (result.resultCode == Activity.RESULT_OK) "Autorisation Android accordée ; aucun moteur n'est encore intégré." else "Autorisation VPN refusée."
+                    val selected = pendingConnection
+                    pendingConnection = null
+                    if (result.resultCode == Activity.RESULT_OK && selected != null) {
+                        startVpn(selected)
+                    } else {
+                        notice = "Autorisation VPN refusée ou connexion annulée."
+                    }
+                }
+
+                fun requestConnection(profile: Profile) {
+                    pendingConnection = profile
+                    val prepare = VpnService.prepare(this@MainActivity)
+                    if (prepare == null) {
+                        pendingConnection = null
+                        startVpn(profile)
+                    } else {
+                        permission.launch(prepare)
+                    }
+                }
+
+                fun requestDisconnect() {
+                    startService(
+                        Intent(this@MainActivity, NawodyVpnService::class.java)
+                            .setAction(NawodyVpnService.ACTION_DISCONNECT)
+                    )
+                    notice = "Arrêt du tunnel demandé."
                 }
 
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -104,11 +145,16 @@ class MainActivity : ComponentActivity() {
                                 Text("ÉTAT", style = MaterialTheme.typography.labelMedium)
                                 Text("Prêt à configurer", style = MaterialTheme.typography.titleLarge)
                                 Text("Aucun tunnel actif")
-                                Button(onClick = {
-                                    val intent = VpnService.prepare(this@MainActivity)
-                                    if (intent == null) notice = "Permission déjà accordée ; moteur VPN à intégrer."
-                                    else permission.launch(intent)
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Autorisation VPN Android") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        val intent = VpnService.prepare(this@MainActivity)
+                                        if (intent == null) notice = "Autorisation VPN Android déjà accordée."
+                                        else permission.launch(intent)
+                                    }, modifier = Modifier.weight(1f)) { Text("Autorisation VPN") }
+                                    OutlinedButton(onClick = { requestDisconnect() }, modifier = Modifier.weight(1f)) {
+                                        Text("Déconnecter")
+                                    }
+                                }
                             }
                         }
                         Text("IMPORTER UN PROFIL", style = MaterialTheme.typography.titleMedium)
@@ -136,7 +182,15 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                         Text(profile.name, style = MaterialTheme.typography.titleSmall)
                                         Text(profile.protocol, style = MaterialTheme.typography.bodySmall)
-                                        Text("Enregistré localement • connexion non disponible", style = MaterialTheme.typography.labelSmall)
+                                        Text("Enregistré localement", style = MaterialTheme.typography.labelSmall)
+                                        if (profile.protocol in setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON")) {
+                                            Button(
+                                                onClick = { requestConnection(profile) },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Connecter avec Xray") }
+                                        } else {
+                                            Text("Moteur non disponible pour ce protocole", style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
