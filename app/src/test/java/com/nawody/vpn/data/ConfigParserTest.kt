@@ -9,7 +9,7 @@ class ConfigParserTest {
     @Test fun detectsWireGuard() { assertEquals("WireGuard", ConfigParser.parse("[Interface]\nPrivateKey = test", "test")?.protocol) }
     @Test fun detectsHttpProxyUri() { assertEquals("HTTP", ConfigParser.parse("http://proxy.example:8080", "test")?.protocol) }
     @Test fun detectsTlsStunnelConfig() {
-        val raw = "[client]\\nclient = yes\\naccept = 127.0.0.1:8080\\nconnect = vpn.example:443\\nsni = vpn.example\\nverifyChain = yes"
+        val raw = "[client]\nclient = yes\naccept = 127.0.0.1:8080\nconnect = vpn.example:443\nsni = vpn.example\nverifyChain = yes"
         assertEquals("TLS/SSL (stunnel)", ConfigParser.parse(raw, "test")?.protocol)
     }
     @Test fun detectsSshUri() { assertEquals("SSH", ConfigParser.parse("ssh://user@example.com:22", "test")?.protocol) }
