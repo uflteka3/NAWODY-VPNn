@@ -67,6 +67,11 @@ class MainActivity : ComponentActivity() {
                 var pendingExport by remember { mutableStateOf<Profile?>(null) }
                 var pasted by remember { mutableStateOf("") }
                 var pendingConnection by remember { mutableStateOf<Profile?>(null) }
+                var selectedProfileId by remember { mutableStateOf<String?>(null) }
+                var selectedTunnelMode by remember { mutableStateOf("SSH • TLS/SSL (stunnel)") }
+                var serverNameIndication by remember { mutableStateOf("") }
+                var showTunnelPicker by remember { mutableStateOf(false) }
+                var selectedTab by remember { mutableStateOf("Accueil") }
 
                 DisposableEffect(Unit) {
                     val receiver = object : BroadcastReceiver() {
@@ -184,108 +189,78 @@ class MainActivity : ComponentActivity() {
                     notice = "Arrêt du tunnel demandé."
                 }
 
-                val scroll = rememberScrollState()
-                Surface(Modifier.fillMaxSize(), color = Color(0xFF090E1B)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Box(Modifier.size(48.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Icon(Icons.Outlined.Shield, contentDescription = "Logo NAWODY", tint = Color(0xFF91A8FF), modifier = Modifier.size(44.dp))
+                val teal = Color(0xFF168A9B)
+                val page = Color(0xFFF4F5F6)
+                val ink = Color(0xFF20252B)
+                val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.firstOrNull()
+                Surface(Modifier.fillMaxSize(), color = page) {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxWidth().background(teal)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                IconButton(onClick = { notice = "Menu NAWODY" }) { Icon(Icons.Outlined.Menu, "Menu", tint = Color.White) }
+                                Text("NAWODY", Modifier.weight(1f), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                                IconButton(onClick = { notice = "Paramètres à venir" }) { Icon(Icons.Outlined.Settings, "Paramètres", tint = Color.White) }
+                                IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.InsertDriveFile, "Importer", tint = Color.White) }
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text("NAWODY", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                                Text("VPN • CLIENT MULTI-PROTOCOLE", color = Color(0xFFAAB6CC), fontSize = 11.sp)
-                            }
-                            IconButton(onClick = { notice = "Paramètres avancés à venir." }) { Icon(Icons.Outlined.Settings, contentDescription = "Paramètres", tint = Color(0xFFAAB6CC)) }
-                        }
-                        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF19253A))) {
-                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.WifiTethering, contentDescription = null, tint = Color(0xFF91A8FF))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("ÉTAT DE LA CONNEXION", color = Color(0xFFAAB6CC), fontWeight = FontWeight.Bold)
-                                }
-                                Text(tunnelStatus, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                                OutlinedButton(onClick = { requestDisconnect() }, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Outlined.PowerSettingsNew, contentDescription = null)
-                                    Spacer(Modifier.width(7.dp))
-                                    Text("Déconnecter")
+                            Row(Modifier.fillMaxWidth()) {
+                                listOf("Accueil", "Journal", "Outils", "Aide").forEach { tab ->
+                                    Column(Modifier.weight(1f).clickable { selectedTab = tab }.padding(10.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        Text(tab, color = Color.White, fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal)
+                                        if (selectedTab == tab) Spacer(Modifier.padding(top = 5.dp).width(48.dp).height(3.dp).background(Color.White))
+                                    }
                                 }
                             }
                         }
-                        Text("AJOUTER UNE CONFIGURATION", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.FolderOpen, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Fichier")
-                            }
-                            OutlinedButton(onClick = { showPaste = true }, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Outlined.ContentPaste, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("Coller")
-                            }
-                        }
-                        OutlinedButton(onClick = {
-                            qrScanner.startScan().addOnSuccessListener(this@MainActivity) { barcode ->
-                                val profile = barcode.rawValue?.let { ConfigParser.parse(it, "QR Code") }
-                                if (profile != null) addProfile(profile) else notice = "QR Code vide ou non reconnu."
-                            }.addOnFailureListener(this@MainActivity) { notice = "Scan impossible : ${it.message ?: "erreur"}" }
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Scanner un QR Code")
-                        }
-                        Button(onClick = { showManual = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Saisir une configuration manuellement")
-                        }
-                        Text("TYPES DE CONFIGURATION", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        val types = listOf(
-                            Triple("V2Ray / Xray", "VLESS • VMess • Trojan", Icons.Outlined.Hub),
-                            Triple("SSH", "SSH / tunnel", Icons.Outlined.Terminal),
-                            Triple("TLS/SSL (stunnel)", "Fichier .conf", Icons.Outlined.Lock),
-                            Triple("TLS/SSL", "Connexion sécurisée", Icons.Outlined.VerifiedUser),
-                            Triple("HTTP", "Proxy HTTP / CONNECT", Icons.Outlined.Language)
-                        )
-                        types.chunked(2).forEach { group ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                group.forEach { (name, subtitle, icon) ->
-                                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF19253A)), shape = RoundedCornerShape(15.dp)) {
-                                        Column(Modifier.padding(13.dp)) {
-                                            Icon(icon, contentDescription = null, tint = Color(0xFF91A8FF))
-                                            Text(name, color = Color.White, fontWeight = FontWeight.Bold)
-                                            Text(subtitle, color = Color(0xFFAAB6CC), fontSize = 10.sp)
+                        if (selectedTab == "Accueil") {
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                                Button(onClick = {
+                                    val p = selectedProfile
+                                    if (p == null) notice = "Importe une configuration pour commencer."
+                                    else if (p.protocol in setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON")) requestConnection(p)
+                                    else notice = "Moteur " + p.protocol + " non intégré : ce profil ne peut pas encore démarrer."
+                                }, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(30.dp), colors = ButtonDefaults.buttonColors(containerColor = teal)) {
+                                    Icon(Icons.Outlined.PowerSettingsNew, null); Spacer(Modifier.width(8.dp)); Text("DÉMARRER", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Card(Modifier.fillMaxWidth().clickable { showTunnelPicker = true }, colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp), shape = RoundedCornerShape(7.dp)) {
+                                    Row(Modifier.padding(17.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Tune, null, tint = teal); Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) { Text("TYPE DE TUNNEL", color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold); Text(selectedTunnelMode, color = ink, fontSize = 18.sp) }
+                                        Icon(Icons.Outlined.ChevronRight, null, tint = Color.Gray)
+                                    }
+                                }
+                                Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp), shape = RoundedCornerShape(7.dp)) {
+                                    Row(Modifier.fillMaxWidth().clickable { showManual = true }.padding(17.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) { Text("INDICATION DE NOM DE SERVEUR (SNI)", color = Color.DarkGray, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(serverNameIndication.ifBlank { "Configurer le SNI" }, color = ink, fontSize = 16.sp) }
+                                        Icon(Icons.Outlined.Edit, null, tint = Color.Gray)
+                                    }
+                                }
+                                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(7.dp)) { Row(Modifier.padding(15.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Icon(Icons.Outlined.Info, null, tint = teal); Spacer(Modifier.width(10.dp)); Text("NAWODY VPN • Client multi-protocole", color = Color.DarkGray) } }
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Text("PROFILS (" + profiles.size + ")", Modifier.weight(1f), color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold); IconButton(onClick = { exportAllLauncher.launch("nawody-profils.txt") }, enabled = profiles.isNotEmpty()) { Icon(Icons.Outlined.FileDownload, "Exporter tout", tint = teal) } }
+                                if (profiles.isEmpty()) Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Outlined.CloudUpload, null, tint = teal, modifier = Modifier.size(40.dp)); Text("Aucune configuration", color = ink, fontWeight = FontWeight.Bold); Text("Importe un fichier ou colle une configuration.", color = Color.Gray) } }
+                                profiles.forEach { profile ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp), shape = RoundedCornerShape(7.dp)) {
+                                        Row(Modifier.fillMaxWidth().clickable { selectedProfileId = profile.id }.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            RadioButton(selected = selectedProfile?.id == profile.id, onClick = { selectedProfileId = profile.id }, colors = RadioButtonDefaults.colors(selectedColor = teal))
+                                            Column(Modifier.weight(1f)) { Text(profile.name, color = ink, fontWeight = FontWeight.Bold); Text(profile.protocol, color = Color.Gray, fontSize = 12.sp); Text(if (profile.protocol in setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON")) "Moteur Xray disponible • trafic à tester" else "Importé • moteur à intégrer", color = teal, fontSize = 11.sp) }
+                                            IconButton(onClick = { pendingExport = profile; exportLauncher.launch("nawody.conf") }) { Icon(Icons.Outlined.FileDownload, "Exporter", tint = teal) }
+                                            IconButton(onClick = { profiles.remove(profile); persistProfiles(); if (selectedProfileId == profile.id) selectedProfileId = null; notice = "Profil supprimé." }) { Icon(Icons.Outlined.DeleteOutline, "Supprimer", tint = Color.Gray) }
                                         }
                                     }
                                 }
-                                if (group.size == 1) Spacer(Modifier.weight(1f))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { picker.launch(arrayOf("*/*")) }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Icon(Icons.Outlined.FolderOpen, null); Text("Fichier") }; OutlinedButton(onClick = { showPaste = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.ContentPaste, null); Text("Coller") } }
+                                OutlinedButton(onClick = { showManual = true }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Edit, null); Text("Configuration manuelle") }
+                                OutlinedButton(onClick = { qrScanner.startScan().addOnSuccessListener(this@MainActivity) { barcode -> val p = barcode.rawValue?.let { ConfigParser.parse(it, "QR Code") }; if (p != null) addProfile(p) else notice = "QR Code non reconnu." }.addOnFailureListener(this@MainActivity) { notice = "Scan impossible." } }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.QrCodeScanner, null); Text("Scanner un QR Code") }
+                                Text(notice, color = Color.Gray, fontSize = 12.sp)
+                            }
+                        } else {
+                            Column(Modifier.weight(1f).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(selectedTab, color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                                Text(when (selectedTab) { "Journal" -> tunnelStatus + "\\n" + notice; "Outils" -> "Diagnostic DNS • Résolution de nom • Test serveur"; else -> "Importe une configuration fournie par ton serveur. Le moteur disponible est indiqué sur chaque profil." }, color = Color.DarkGray)
                             }
                         }
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("MES PROFILS (${profiles.size})", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                Text("Profils conservés dans le coffre chiffré", color = Color(0xFFAAB6CC), fontSize = 11.sp)
-                            }
-                            Icon(Icons.Outlined.CloudDone, contentDescription = "Stockage sécurisé", tint = Color(0xFF91A8FF))
-                        }
-                        if (profiles.isEmpty()) Text("Aucun profil enregistré. Importe un fichier ou colle une configuration.", color = Color(0xFFAAB6CC))
-                        profiles.forEach { profile ->
-                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF19253A)), shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                        Icon(Icons.Outlined.Dns, contentDescription = null, tint = Color(0xFF91A8FF))
-                                        Spacer(Modifier.width(8.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(profile.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                            Text(profile.protocol, color = Color(0xFFAAB6CC), fontSize = 12.sp)
-                                        }
-                                        IconButton(onClick = {
-                                            pendingExport = profile
-                                            exportLauncher.launch("${profile.name.replace(Regex("[^A-Za-z0-9._-]"), "_")}.conf")
-                                        }) { Icon(Icons.Outlined.FileDownload, contentDescription = "Exporter", tint = Color(0xFF91A8FF)) }
-                                    }
-                                    if (profile.protocol in setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON")) {
-                                        Button(onClick = { requestConnection(profile) }, modifier = Modifier.fillMaxWidth()) { Text("Connecter avec Xray") }
-                                    } else Text("Format reconnu • moteur de connexion à intégrer", color = Color(0xFFFFD18B), fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        Text(notice, color = Color(0xFFAAB6CC), fontSize = 11.sp)
                     }
                 }
+                if (showTunnelPicker) AlertDialog(onDismissRequest = { showTunnelPicker = false }, title = { Text("Type de tunnel") }, text = { Column { listOf("SSH • Direct", "SSH • Proxy HTTP", "SSH • TLS/SSL (stunnel)", "SSH • TLS/SSL Proxy", "V2Ray / Xray", "Shadowsocks", "HTTP Proxy").forEach { mode -> Row(Modifier.fillMaxWidth().clickable { selectedTunnelMode = mode }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { RadioButton(selected = selectedTunnelMode == mode, onClick = { selectedTunnelMode = mode }); Text(mode) } } } }, confirmButton = { TextButton(onClick = { showTunnelPicker = false }) { Text("ENREGISTRER") } })
                 if (showPaste) AlertDialog(
                     onDismissRequest = { showPaste = false },
                     title = { Text("Importer une configuration") },
