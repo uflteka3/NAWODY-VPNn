@@ -56,7 +56,8 @@ class NawodyVpnService : VpnService() {
                 throw cancelled
             } catch (error: Throwable) {
                 updateNotification("Échec VPN : ${error.message ?: "erreur inconnue"}")
-                xrayEngine.disconnect()
+                runCatching { xrayEngine.disconnect() }
+                setUnderlyingNetworks(null)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             } finally {
@@ -125,9 +126,12 @@ class NawodyVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        serviceScope.launch { runCatching { xrayEngine.disconnect() } }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        serviceScope.launch {
+            runCatching { xrayEngine.disconnect() }
+            setUnderlyingNetworks(null)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         super.onRevoke()
     }
 
