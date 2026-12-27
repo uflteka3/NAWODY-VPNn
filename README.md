@@ -5,7 +5,7 @@
 **Nom :** NAWODY VPN  
 **Plateforme cible :** Android  
 **Langue du projet :** Français (interface et documentation initiales)  
-**État global :** socle Android présent ; persistance chiffrée et scan QR validés par CI ; AAR libXray et pont Kotlin compilés avec succès ; tunnel TUN et connexion réelle encore à intégrer  
+**État global :** socle Android présent ; premier raccordement Xray/TUN ajouté ; compilation CI de cette intégration en cours ; trafic réel et test appareil encore à valider  
 **Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
 
 ---
@@ -40,13 +40,13 @@ Objectifs :
 | Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
 | Import QR Code | Lecture via Google Code Scanner (Play services), extraction puis détection du profil | 🟡 Intégration compilée par CI ; test sur appareil à faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
-| Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🔴 À intégrer |
+| Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🟡 Adaptateur TUN et cycle de service ajoutés ; validation CI et test serveur à faire |
 | Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
 | WireGuard | Import et connexion de profils WireGuard | 🔴 À intégrer |
 | OpenVPN | Import et connexion de profils OpenVPN | 🔴 À intégrer |
 | Ping | Mesure réelle vers un serveur/profil, avec timeout | 🔴 À faire |
 | Journaux | Événements utiles, erreurs et diagnostic sans secrets | 🔴 À faire |
-| Paramètres réseau | DNS, IPv4/IPv6, MTU, routage par application | 🔴 À faire |
+| Paramètres réseau | DNS, IPv4/IPv6, MTU, routage par application | 🟡 DNS, IPv4/IPv6 et MTU configurés dans le premier moteur ; tests fuite/réseau à faire |
 | Sécurité | Stockage chiffré, masquage des secrets, validation stricte | 🔴 À faire |
 | Tests | Tests unitaires, appareils réels, tests de fuite et reconnexion | 🔴 À faire |
 
@@ -160,13 +160,21 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [x] Choisir XTLS/libXray, wrapper Android officiel de Xray-core ; tag épinglé `v1.261222.0` (Xray-core v26.12.22), licence MIT pour libXray et MPL-2.0 pour Xray-core.
 - [x] Définir la génération de l'AAR Android via gomobile, Go 1.27.5 et Android NDK r30 dans CI.
 - [x] Ajouter `XrayCoreBridge.kt` pour l'API native ; AAR, compilation Android et tests unitaires validés par CI (run `52132500259`).
-- [ ] Raccorder le cycle de vie moteur au service VPN.
-- [ ] Connecter correctement le moteur à l'interface TUN Android (`VpnService` FD via `xray.tun.fd`).
-- [ ] Gérer DNS, IPv4/IPv6, MTU, sockets protégées et arrêt.
-- [ ] Tester VLESS puis les autres formats réellement pris en charge.
-- [ ] Ne passer à l'état « connecté » qu'après confirmation du moteur et du tunnel.
+- [x] Ajouter `XrayTunnelEngine` et le cycle de service VPN au premier raccordement (validation CI en cours).
+- [x] Transmettre le FD TUN Android via `env.xray.tun.fd` dans la configuration Xray.
+- [x] Ajouter DNS Go via `LibXray.setDNS`, callback `protect(fd)`, routes IPv4/IPv6 et MTU 1500.
+- [ ] Valider le démarrage/arrêt propre sur appareil réel, les changements réseau et les fuites DNS/IPv6.
+- [ ] Tester VLESS sur serveur autorisé et vérifier le trafic réel ; le statut notification actuel indique seulement « Tunnel Xray actif » après création TUN et état Xray démarré.
+- [ ] Vérifier la connexion distante, la résolution DNS, IPv4/IPv6, la reconnexion et l'arrêt propre avant de revendiquer une connectivité complète.
 
 **Validation :** trafic réel d'une application Android passe dans le tunnel vers un serveur de test autorisé ; déconnexion et erreurs sont propres.
+
+**Implémentation initiale ajoutée (non encore validée sur appareil) :**
+- `XrayConfigFactory.kt` construit un inbound `tun`, ajoute le FD dans le champ racine `env.xray.tun.fd` et fixe `autoOutboundsInterface` à l'interface physique détectée.
+- `XrayTunnelEngine.kt` crée l'interface Android avec routes IPv4/IPv6, MTU 1500, DNS Android et protection des sockets via les signatures gomobile confirmées par `javap` : `DialerController.protectFd(long): boolean`, `LibXray.registerDialerController` et `LibXray.setDNS`.
+- `NawodyVpnService` est devenu un service de premier plan de type `systemExempted`, avec notifications et actions connecter/déconnecter.
+- L'écran permet de demander la permission VPN puis de démarrer Xray pour les profils supportés. Les profils WireGuard/OpenVPN/SSH restent non pris en charge par ce moteur.
+- Les tests JVM du générateur de configuration ont été ajoutés ; le build de ces changements doit encore passer en CI. Aucun test de trafic réel n'a encore été réalisé.
 
 ### Phase 3 — Autres moteurs
 - [ ] WireGuard : intégration officielle/maintenue, import .conf, tests.
