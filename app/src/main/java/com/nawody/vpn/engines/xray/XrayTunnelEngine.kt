@@ -43,6 +43,8 @@ class XrayTunnelEngine : TunnelEngine {
                 .addDnsServer("1.1.1.1")
                 .addAddress("fd00:1111:2222::1", 128)
                 .addRoute("::", 0)
+            // Les connexions de l'application vers le serveur ne doivent pas repasser par le tunnel.
+            builder.addDisallowedApplication(context.packageName)
 
             val establishedTun = builder.establish()
                 ?: throw IllegalStateException("Android a refusé de créer l'interface TUN.")

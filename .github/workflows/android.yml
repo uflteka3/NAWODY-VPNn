@@ -111,7 +111,7 @@ jobs:
           cp "$out/app-arm64-v8a-debug.apk" nawody-64bits.apk
           cp "$out/app-armeabi-v7a-debug.apk" nawody-32bits.apk
           gh release delete test-apk --cleanup-tag --yes || true
-          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \\
-            --prerelease --target "$HEAD_SHA" \\
-            --title "NAWODY VPN - version de test" \\
+          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \
+            --prerelease --target "$HEAD_SHA" \
+            --title "NAWODY VPN - version de test" \
             --notes "APK de test (debug). Essaie d'abord nawody-64bits.apk."
