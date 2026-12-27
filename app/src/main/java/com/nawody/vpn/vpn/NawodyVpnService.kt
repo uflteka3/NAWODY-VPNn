@@ -12,6 +12,8 @@ import com.nawody.vpn.MainActivity
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.engines.xray.XrayTunnelEngine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +26,7 @@ class NawodyVpnService : VpnService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val xrayEngine = XrayTunnelEngine()
     @Volatile private var connecting = false
+    private var connectionJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -48,7 +51,7 @@ class NawodyVpnService : VpnService() {
         createNotificationChannel()
         startAsForeground(buildNotification("Connexion Xray en cours…"))
         publishState("Connexion en cours…")
-        serviceScope.launch {
+        connectionJob = serviceScope.launch {
             try {
                 val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
                 xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
@@ -72,6 +75,8 @@ class NawodyVpnService : VpnService() {
 
     private fun stopConnection(startId: Int) {
         serviceScope.launch {
+            connectionJob?.cancelAndJoin()
+            connectionJob = null
             runCatching { xrayEngine.disconnect() }
             setUnderlyingNetworks(null)
             publishState("Aucun tunnel actif")
@@ -140,8 +145,11 @@ class NawodyVpnService : VpnService() {
 
     override fun onRevoke() {
         serviceScope.launch {
+            connectionJob?.cancelAndJoin()
+            connectionJob = null
             runCatching { xrayEngine.disconnect() }
             setUnderlyingNetworks(null)
+            publishState("Autorisation VPN révoquée")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
