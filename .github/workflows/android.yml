@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,17 +41,25 @@ jobs:
         with:
           python-version: "3.x"
 
+      - uses: actions/cache@v4
+        id: libxray-cache
+        with:
+          path: app/libs/libXray.aar
+          key: libxray-android-v1.261222.0-go1.27.5-ndk-r30
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
       - name: Setup Android NDK
         id: ndk
+        if: steps.libxray-cache.outputs.cache-hit != 'true'
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r30
           add-to-path: true
 
       - name: Build official libXray Android AAR
+        if: steps.libxray-cache.outputs.cache-hit != 'true'
         working-directory: vendor/libXray
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
