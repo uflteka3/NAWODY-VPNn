@@ -40,7 +40,7 @@ fun AccountScreen(
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var createAccount by remember { mutableStateOf(false) }
+    var createAccount by remember { mutableStateOf(false) }\n    var recoveryPhrase by remember { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().padding(20.dp),
@@ -53,7 +53,7 @@ fun AccountScreen(
                     Text("Connecté", color = teal, fontWeight = FontWeight.Bold)
                     Text(signedInEmail, style = MaterialTheme.typography.titleMedium)
                     Text("Ton compte est prêt. La synchronisation des profils sera activée après la mise en place d'une clé de récupération multi-appareils.", color = Color.DarkGray)
-                    OutlinedButton(onClick = onLogout, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = recoveryPhrase, onValueChange = { recoveryPhrase = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Phrase de récupération (16 caractères minimum)") }, enabled = !busy, singleLine = true)\n                    Text("Garde cette phrase secrète hors de ton téléphone. Elle est nécessaire pour restaurer tes profils sur un autre appareil.", color = Color.DarkGray)\n                    Button(onClick = { onBackup(recoveryPhrase) }, enabled = !busy && recoveryPhrase.length >= 16, modifier = Modifier.fillMaxWidth()) { Text("SAUVEGARDER LES PROFILS") }\n                    OutlinedButton(onClick = { onRestore(recoveryPhrase) }, enabled = !busy && recoveryPhrase.length >= 16, modifier = Modifier.fillMaxWidth()) { Text("RESTAURER LES PROFILS") }\n                    OutlinedButton(onClick = onLogout, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text("Se déconnecter")
                     }
                 }
