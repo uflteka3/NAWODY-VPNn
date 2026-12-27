@@ -57,8 +57,11 @@ object XrayCoreBridge {
     }
 
     fun stop() {
-        invoke("stopXray", JSONObject())
-        LibXray.resetDNS()
+        try {
+            invoke("stopXray", JSONObject())
+        } finally {
+            LibXray.resetDNS()
+        }
     }
 
     fun isRunning(): Boolean {
