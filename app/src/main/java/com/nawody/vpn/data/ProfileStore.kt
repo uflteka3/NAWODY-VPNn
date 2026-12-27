@@ -21,9 +21,9 @@ class ProfileStore(context: Context) {
 
     fun load(): List<Profile> {
         val encoded = preferences.getString(DATA_KEY, null) ?: return emptyList()
-        return runCatching {
+        return try {
             val packed = Base64.decode(encoded, Base64.NO_WRAP)
-            require(packed.size > IV_LENGTH)
+            require(packed.size > IV_LENGTH) { "Données chiffrées tronquées" }
             val iv = packed.copyOfRange(0, IV_LENGTH)
             val ciphertext = packed.copyOfRange(IV_LENGTH, packed.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -42,7 +42,10 @@ class ProfileStore(context: Context) {
                     ))
                 }
             }
-        }.getOrElse { emptyList() }
+        } catch (error: Exception) {
+            // Ne pas assimiler une clé perdue à une liste vide : cela pourrait écraser les données.
+            throw IllegalStateException("Profils chiffrés illisibles ; données locales conservées.", error)
+        }
     }
 
     fun save(profiles: List<Profile>) {
