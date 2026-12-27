@@ -16,7 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nawody.vpn.data.ConfigParser
 import com.nawody.vpn.data.Profile
+import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.ui.theme.NawodyTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,21 +28,55 @@ class MainActivity : ComponentActivity() {
         setContent {
             NawodyTheme {
                 val profiles = remember { mutableStateListOf<Profile>() }
-                var notice by remember { mutableStateOf("Importe un profil pour commencer.") }
+                val scope = rememberCoroutineScope()
+                var notice by remember { mutableStateOf("Chargement des profils…") }
                 var showPaste by remember { mutableStateOf(false) }
                 var pasted by remember { mutableStateOf("") }
+
+                fun persistProfiles() {
+                    val snapshot = profiles.toList()
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).save(snapshot) }
+                        }.onFailure {
+                            notice = "Enregistrement sécurisé impossible : ${it.message ?: "erreur"}"
+                        }
+                    }
+                }
+
+                fun addProfile(profile: Profile) {
+                    if (profiles.none { it.rawConfig == profile.rawConfig }) {
+                        profiles.add(profile)
+                        persistProfiles()
+                        notice = "${profile.protocol} importé et enregistré localement. Moteur VPN non intégré."
+                    } else {
+                        notice = "Ce profil est déjà présent."
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    runCatching {
+                        withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).load() }
+                    }.onSuccess { saved ->
+                        profiles.addAll(saved)
+                        notice = if (saved.isEmpty()) "Importe un profil pour commencer." else "${saved.size} profil(s) chargé(s) depuis le stockage chiffré."
+                    }.onFailure {
+                        notice = "Lecture du stockage sécurisé impossible."
+                    }
+                }
+
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) runCatching {
                         contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     }.onSuccess { content ->
-                        val p = content?.let { ConfigParser.parse(it, "Fichier") }
-                        if (p != null) { profiles.add(p); notice = "${p.protocol} importé. Moteur VPN non intégré." }
-                        else notice = "Fichier vide ou illisible."
+                        val profile = content?.let { ConfigParser.parse(it, "Fichier") }
+                        if (profile != null) addProfile(profile) else notice = "Fichier vide ou illisible."
                     }.onFailure { notice = "Lecture impossible : ${it.message ?: "erreur"}" }
                 }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                     notice = if (result.resultCode == Activity.RESULT_OK) "Autorisation Android accordée ; aucun moteur n'est encore intégré." else "Autorisation VPN refusée."
                 }
+
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("NAWODY", style = MaterialTheme.typography.headlineLarge)
@@ -63,12 +101,12 @@ class MainActivity : ComponentActivity() {
                         Text(notice, style = MaterialTheme.typography.bodySmall)
                         Text("PROFILS (${profiles.size})", style = MaterialTheme.typography.titleMedium)
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(profiles, key = { it.id }) { p ->
+                            items(profiles, key = { it.id }) { profile ->
                                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Text(p.name, style = MaterialTheme.typography.titleSmall)
-                                        Text(p.protocol, style = MaterialTheme.typography.bodySmall)
-                                        Text("Importé • connexion non disponible", style = MaterialTheme.typography.labelSmall)
+                                        Text(profile.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(profile.protocol, style = MaterialTheme.typography.bodySmall)
+                                        Text("Enregistré localement • connexion non disponible", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -80,9 +118,10 @@ class MainActivity : ComponentActivity() {
                     title = { Text("Importer une configuration") },
                     text = { OutlinedTextField(value = pasted, onValueChange = { pasted = it }, label = { Text("URI ou configuration") }, minLines = 3) },
                     confirmButton = { TextButton(onClick = {
-                        val p = ConfigParser.parse(pasted, "Collage")
-                        if (p != null) { profiles.add(p); notice = "${p.protocol} importé. Moteur VPN non intégré." } else notice = "Configuration vide."
-                        pasted = ""; showPaste = false
+                        val profile = ConfigParser.parse(pasted, "Collage")
+                        if (profile != null) addProfile(profile) else notice = "Configuration vide."
+                        pasted = ""
+                        showPaste = false
                     }) { Text("Importer") } },
                     dismissButton = { TextButton(onClick = { showPaste = false }) { Text("Annuler") } }
                 )
