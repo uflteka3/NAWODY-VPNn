@@ -132,7 +132,6 @@ class NawodyVpnService : VpnService() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
-        super.onRevoke()
     }
 
     override fun onDestroy() {
