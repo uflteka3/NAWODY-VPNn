@@ -39,7 +39,7 @@ class XrayTunnelEngine : TunnelEngine {
 
         var tun: ParcelFileDescriptor? = null
         try {
-            val projection = XrayCoreBridge.convertShareLinksToXrayJson(profile.rawConfig)
+            val projection = XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
             val builder = vpnService.Builder()
                 .setSession("NAWODY VPN")
                 .setMtu(XrayConfigFactory.DEFAULT_MTU)

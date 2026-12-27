@@ -61,7 +61,9 @@ class NawodyVpnService : VpnService() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                val failure = "Échec VPN : ${error.message ?: "erreur inconnue"}"
+                val reason = if (error.message == "no valid outbound found") "ce lien n'est pas accepté par le moteur Xray."
+                    else error.message ?: "erreur inconnue"
+                val failure = "Échec VPN : $reason"
                 updateNotification(failure)
                 VpnState.publish(TunnelPhase.ERROR, failure)
                 runCatching { xrayEngine.disconnect() }
