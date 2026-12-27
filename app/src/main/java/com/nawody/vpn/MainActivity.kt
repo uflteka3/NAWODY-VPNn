@@ -297,6 +297,7 @@ class MainActivity : ComponentActivity() {
                         showPaste = false
                     }) { Text("Importer") } },
                     dismissButton = { TextButton(onClick = { showPaste = false }) { Text("Annuler") } }
+                )
                 if (showManual) AlertDialog(
                     onDismissRequest = { showManual = false },
                     title = { Text("Configuration manuelle") },
@@ -329,7 +330,6 @@ class MainActivity : ComponentActivity() {
                         } ?: run { notice = "La configuration est vide." }
                     }) { Text("Enregistrer") } },
                     dismissButton = { TextButton(onClick = { showManual = false }) { Text("Annuler") } }
-                )
                 )
             }
         }
