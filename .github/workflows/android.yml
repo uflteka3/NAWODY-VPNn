@@ -13,14 +13,53 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Checkout pinned libXray source
+        uses: actions/checkout@v4
+        with:
+          repository: XTLS/libXray
+          ref: v1.261222.0
+          path: vendor/libXray
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r30
+          add-to-path: true
+
+      - name: Build official libXray Android AAR
+        working-directory: vendor/libXray
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          python3 build/main.py android
+          test -s libXray.aar
+          mkdir -p ../../app/libs
+          cp libXray.aar ../../app/libs/libXray.aar
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
       - name: Build and unit tests
         run: gradle :app:assembleDebug :app:testDebugUnitTest
