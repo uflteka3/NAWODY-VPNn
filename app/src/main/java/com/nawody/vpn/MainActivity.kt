@@ -34,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nawody.vpn.data.ConfigParser
 import com.nawody.vpn.data.ApiStatusClient
+import com.nawody.vpn.data.AuthClient
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.vpn.NawodyVpnService
 import com.nawody.vpn.ui.theme.NawodyTheme
+import com.nawody.vpn.ui.AccountScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +80,9 @@ class MainActivity : ComponentActivity() {
                 var showTunnelPicker by remember { mutableStateOf(false) }
                 var showSniDialog by remember { mutableStateOf(false) }
                 var selectedTab by remember { mutableStateOf("Accueil") }
+                var signedInEmail by remember { mutableStateOf<String?>(null) }
+                var accountBusy by remember { mutableStateOf(false) }
+                var accountMessage by remember { mutableStateOf("Connecte-toi pour accéder à ton compte NAWODY.") }
 
                 DisposableEffect(Unit) {
                     val receiver = object : BroadcastReceiver() {
@@ -160,6 +165,52 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(Unit) {
+                    runCatching {
+                        withContext(Dispatchers.IO) { AuthClient.restoreSession(this@MainActivity) }
+                    }.onSuccess { user ->
+                        signedInEmail = user?.email
+                        if (user != null) accountMessage = "Session restaurée en toute sécurité."
+                    }.onFailure { error ->
+                        accountMessage = error.message ?: "Impossible de restaurer la session."
+                    }
+                }
+
+                fun authenticateAccount(email: String, password: String, create: Boolean) {
+                    scope.launch {
+                        accountBusy = true
+                        accountMessage = if (create) "Création du compte…" else "Connexion…"
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                if (create) AuthClient.register(this@MainActivity, email, password)
+                                else AuthClient.login(this@MainActivity, email, password)
+                            }
+                        }.onSuccess { user ->
+                            signedInEmail = user.email
+                            accountMessage = if (create) "Compte créé et session sécurisée." else "Connexion réussie."
+                        }.onFailure { error ->
+                            accountMessage = error.message ?: "Connexion impossible."
+                        }
+                        accountBusy = false
+                    }
+                }
+
+                fun logoutAccount() {
+                    scope.launch {
+                        accountBusy = true
+                        runCatching { withContext(Dispatchers.IO) { AuthClient.logout(this@MainActivity) } }
+                            .onSuccess {
+                                signedInEmail = null
+                                accountMessage = "Déconnexion effectuée."
+                            }
+                            .onFailure { error ->
+                                signedInEmail = null
+                                accountMessage = error.message ?: "Session locale effacée."
+                            }
+                        accountBusy = false
+                    }
+                }
+
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) runCatching {
                         contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -229,7 +280,7 @@ class MainActivity : ComponentActivity() {
                                 IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.InsertDriveFile, "Importer", tint = Color.White) }
                             }
                             Row(Modifier.fillMaxWidth()) {
-                                listOf("Accueil", "Journal", "Outils", "Aide").forEach { tab ->
+                                listOf("Accueil", "Journal", "Outils", "Aide", "Compte").forEach { tab ->
                                     Column(Modifier.weight(1f).clickable { selectedTab = tab }.padding(10.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                         Text(tab, color = Color.White, fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal)
                                         if (selectedTab == tab) Spacer(Modifier.padding(top = 5.dp).width(48.dp).height(3.dp).background(Color.White))
@@ -288,6 +339,15 @@ class MainActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { qrScanner.startScan().addOnSuccessListener(this@MainActivity) { barcode -> val p = barcode.rawValue?.let { ConfigParser.parse(it, "QR Code") }; if (p != null) addProfile(p) else notice = "QR Code non reconnu." }.addOnFailureListener(this@MainActivity) { notice = "Scan impossible." } }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.QrCodeScanner, null); Text("Scanner un QR Code") }
                                 Text(notice, color = Color.Gray, fontSize = 12.sp)
                             }
+                        } else if (selectedTab == "Compte") {
+                            AccountScreen(
+                                teal = teal,
+                                signedInEmail = signedInEmail,
+                                busy = accountBusy,
+                                message = accountMessage,
+                                onAuthenticate = ::authenticateAccount,
+                                onLogout = ::logoutAccount
+                            )
                         } else {
                             Column(Modifier.weight(1f).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(selectedTab, color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
