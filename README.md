@@ -5,7 +5,7 @@
 **Nom :** NAWODY VPN  
 **Plateforme cible :** Android  
 **Langue du projet :** Français (interface et documentation initiales)  
-**État global :** cadrage et dépôt initial — développement à poursuivre  
+**État global :** socle Android ajouté au dépôt — compilation CI en attente de vérification  
 **Version cible actuelle :** 0.1.0 (socle de démarrage, non utilisable comme VPN de production)
 
 ---
@@ -34,11 +34,11 @@ Objectifs :
 
 | Fonctionnalité | Description | État |
 |---|---|---|
-| Accueil sombre | État, profil actif, actions de connexion | 🟡 Maquette initiale |
+| Accueil sombre | État, import et liste de profils | 🟡 Écran Compose initial présent ; connexion réelle absente |
 | Profils | Liste, détails, édition, suppression, favoris | 🔴 À faire |
-| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Base présente, validation à renforcer |
-| Import par lien | URI de profils et collage manuel | 🟡 Détection préliminaire |
-| Import QR Code | Lecture QR et validation de la donnée | 🟡 Base présente, tests à faire |
+| Import de fichiers | Sélecteur Android, lecture sûre des fichiers | 🟡 Sélecteur et lecture initiale présents ; validation/limites à renforcer |
+| Import par lien | URI de profils et collage manuel | 🟡 Collage et détection préliminaire présents |
+| Import QR Code | Lecture QR et validation de la donnée | 🔴 À faire |
 | Abonnements | URL HTTPS, actualisation, fusion/dédoublonnage des profils | 🔴 À faire |
 | Moteur Xray | VLESS, VMess, Trojan, Shadowsocks selon prise en charge du moteur | 🔴 À intégrer |
 | Moteur SSH | Tunnel SSH via bibliothèque/moteur maintenu | 🔴 À étudier et intégrer |
