@@ -195,6 +195,39 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                fun backupAccountProfiles(phrase: String) {
+                    val secret = phrase.toCharArray()
+                    scope.launch {
+                        accountBusy = true
+                        accountMessage = "Chiffrement et sauvegarde des profils…"
+                        runCatching {
+                            withContext(Dispatchers.IO) { AuthClient.backupProfiles(this@MainActivity, profiles.toList(), secret) }
+                        }.onSuccess { accountMessage = "Sauvegarde chiffrée terminée." }
+                            .onFailure { error -> accountMessage = error.message ?: "Sauvegarde impossible." }
+                        secret.fill('\\u0000')
+                        accountBusy = false
+                    }
+                }
+
+                fun restoreAccountProfiles(phrase: String) {
+                    val secret = phrase.toCharArray()
+                    scope.launch {
+                        accountBusy = true
+                        accountMessage = "Téléchargement et déchiffrement…"
+                        runCatching {
+                            withContext(Dispatchers.IO) { AuthClient.restoreProfiles(this@MainActivity, secret) }
+                        }.onSuccess { restored ->
+                            profiles.clear()
+                            profiles.addAll(restored)
+                            withContext(Dispatchers.IO) { ProfileStore(this@MainActivity).save(restored) }
+                            accountMessage = "${restored.size} profil(s) restauré(s) et enregistrés sur cet appareil."
+                            notice = accountMessage
+                        }.onFailure { error -> accountMessage = error.message ?: "Restauration impossible." }
+                        secret.fill('\\u0000')
+                        accountBusy = false
+                    }
+                }
+
                 fun logoutAccount() {
                     scope.launch {
                         accountBusy = true
