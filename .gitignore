@@ -8,3 +8,6 @@ local.properties
 /captures/
 .externalNativeBuild/
 .cxx/
+
+# Generated native dependency (built from pinned XTLS/libXray source in CI)
+app/libs/*.aar
