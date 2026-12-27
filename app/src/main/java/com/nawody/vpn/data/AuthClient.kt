@@ -55,29 +55,28 @@ object AuthClient {
     }
 
     fun backupProfiles(context: Context, profiles: List<Profile>, phrase: CharArray) {
-        var session = loadSession(context) ?: error("Connecte-toi à ton compte.")
-        try {
-            ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
-        } catch (error: ApiException) {
-            if (error.statusCode != 401) throw error
-            val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))
-            saveSession(context, renewed, session.optJSONObject("user"))
-            session = loadSession(context) ?: error("Session indisponible.")
-            ProfileSyncClient.backup(profiles, phrase, session.getString("accessToken"))
-        }
+        val token = validAccessToken(context)
+        ProfileSyncClient.backup(profiles, phrase, token)
     }
 
     fun restoreProfiles(context: Context, phrase: CharArray): List<Profile> {
+        val token = validAccessToken(context)
+        return ProfileSyncClient.restore(phrase, token)
+    }
+
+    private fun validAccessToken(context: Context): String {
         var session = loadSession(context) ?: error("Connecte-toi à ton compte.")
-        try {
-            return ProfileSyncClient.restore(phrase, session.getString("accessToken"))
-        } catch (error: ApiException) {
-            if (error.statusCode != 401) throw error
-            val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", session.getString("refreshToken")))
-            saveSession(context, renewed, session.optJSONObject("user"))
-            session = loadSession(context) ?: error("Session indisponible.")
-            return ProfileSyncClient.restore(phrase, session.getString("accessToken"))
+        val currentToken = session.optString("accessToken")
+        if (requestOrNull("GET", "/api/v1/me", null, currentToken) != null) return currentToken
+        val refresh = session.optString("refreshToken")
+        if (refresh.isBlank()) {
+            clearSession(context)
+            error("Session expirée. Reconnecte-toi.")
         }
+        val renewed = request("POST", "/api/v1/auth/refresh", JSONObject().put("refreshToken", refresh))
+        saveSession(context, renewed, session.optJSONObject("user"))
+        session = loadSession(context) ?: error("Session indisponible.")
+        return session.getString("accessToken")
     }
 
     fun logout(context: Context) {
