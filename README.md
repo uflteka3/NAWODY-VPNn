@@ -230,6 +230,8 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - [ ] Installation sur appareil Android réel à vérifier.
 - [x] libXray est compilé depuis le tag amont épinglé et le pont Kotlin compile (run `52132500259`).
 - [ ] Création TUN, protection des sockets, DNS et connexion réelle ne sont pas encore raccordés.
+- [x] Documenter le contrat amont TUN Android vérifié dans `docs/xray-android-tun.md`.
+- [x] Ajouter la publication de l'APK Debug comme artefact GitHub Actions (à confirmer sur le prochain run).
 
 ---
 
@@ -242,7 +244,9 @@ Chaque parseur doit avoir des tests avec exemples valides, invalides, incomplets
 - Ajout du scan QR via Google Code Scanner (`play-services-code-scanner:16.1.0`) ; build CI réussi sur le commit `2f8040f`, test sur appareil à faire.
 - CI étendue pour construire l'AAR Android depuis le tag amont libXray `v1.261222.0` avec Go 1.27.5 et NDK r30 ; AAR, compilation Android et tests unitaires confirmés en succès (run `52132500259`, commit `2bf1a64`).
 - Ajout de `XrayCoreBridge.kt`, adaptateur natif pour conversion des liens, validation de configuration, démarrage/arrêt et lecture de l'état/version. Compilation vérifiée par CI ; cet adaptateur n'établit pas à lui seul un tunnel VPN.
-- Vérification du contrat amont libXray : API `Invoke` version 3 ; `RegisterDialerController` et `SetDNS` sont exposés par l'enveloppe Android ; le FD TUN doit être transmis dans l'objet racine `env` de la configuration Xray sous `xray.tun.fd` (l'ancienne API `SetTunFd` est supprimée).
+- Vérification du contrat amont libXray : API `Invoke` version 3 ; `RegisterDialerController`, `RegisterListenerController` et `SetDNS` sont exposés par l'enveloppe Android ; le FD TUN doit être transmis dans l'objet racine `env` de la configuration Xray sous `xray.tun.fd` (l'ancienne API `SetTunFd` est supprimée). Xray duplique le FD et l'application conserve le descripteur original.
+- Ajout de `docs/xray-android-tun.md` : cycle de vie cible et points restant à valider avant d'écrire le service.
+- Ajout d'un upload d'APK Debug dans GitHub Actions (rétention 7 jours), sous réserve de validation du run déclenché par ce changement.
 - Durcissement du chargement des profils : si le déchiffrement échoue, l'application bloque les nouveaux imports pour éviter d'écraser les données chiffrées existantes.
 - Mise à jour de `MainActivity.kt` pour charger et enregistrer les profils importés.
 - Validation du dernier commit en attente dans GitHub Actions ; scan QR et moteurs restent à faire.
