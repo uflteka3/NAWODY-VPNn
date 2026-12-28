@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.nawody.vpn.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +52,7 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Profils (${profiles.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (profiles.isNotEmpty()) {
-                    IconButton(onClick = onExportAll) { Icon(Icons.Outlined.FileDownload, "Exporter tout", tint = NawodyTeal) }
+                    IconButton(onClick = onExportAll) { Icon(painterResource(R.drawable.ic_download), "Exporter tout", tint = NawodyTeal) }
                 }
                 FilledTonalButton(onClick = onAdd) {
                     Icon(Icons.Outlined.Add, null)
@@ -95,7 +97,7 @@ private fun PowerPanel(status: TunnelStatus, selected: Profile?, onPower: () -> 
             colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Outlined.PowerSettingsNew, null, Modifier.size(46.dp))
+                Icon(painterResource(R.drawable.ic_power), null, Modifier.size(46.dp))
                 Text(action, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }

@@ -23,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -358,9 +360,9 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {
                         NavigationBar {
                             listOf(
-                                "Accueil" to Icons.Outlined.Home,
-                                "Journal" to Icons.Outlined.History,
-                                "Compte" to Icons.Outlined.Person
+                                "Accueil" to rememberVectorPainter(Icons.Outlined.Home),
+                                "Journal" to painterResource(R.drawable.ic_history),
+                                "Compte" to rememberVectorPainter(Icons.Outlined.Person)
                             ).forEach { (tab, icon) ->
                                 NavigationBarItem(
                                     selected = selectedTab == tab,
