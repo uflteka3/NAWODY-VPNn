@@ -29,6 +29,8 @@ android {
         }
     }
     buildFeatures { compose = true }
+    // Nécessaire pour exécuter le client SlowDNS ; réduit aussi la taille de l'APK.
+    packaging { jniLibs { useLegacyPackaging = true } }
     // Un APK par type de processeur : bien plus léger à télécharger.
     splits {
         abi {

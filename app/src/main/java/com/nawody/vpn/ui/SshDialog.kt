@@ -34,6 +34,9 @@ fun SshDialog(
     }
     var payload by rememberSaveable { mutableStateOf(initial?.payload.orEmpty()) }
     var udpgw by rememberSaveable { mutableStateOf(initial?.udpgwPort?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var dnsttDomain by rememberSaveable { mutableStateOf(initial?.dnsttDomain.orEmpty()) }
+    var dnsttKey by rememberSaveable { mutableStateOf(initial?.dnsttKey.orEmpty()) }
+    var resolver by rememberSaveable { mutableStateOf(initial?.dnsttResolver.orEmpty()) }
     var error by rememberSaveable { mutableStateOf("") }
 
     fun save() {
@@ -44,8 +47,10 @@ fun SshDialog(
             val udpgwPort = if (udpgw.isBlank()) 0 else SshSettings.splitAddress("udpgw:${udpgw.trim()}", 7300).second
             val uri = SshSettings(
                 host.trim(), serverPort, user.trim(), password,
-                tls, sni.trim(), proxyHost, proxyPort, payload.trim(), udpgwPort
+                tls, sni.trim(), proxyHost, proxyPort, payload.trim(), udpgwPort,
+                dnsttDomain.trim(), dnsttKey.trim(), resolver.trim()
             ).toUri(name.trim().ifBlank { host.trim() })
+            require(dnsttDomain.isBlank() || dnsttKey.isNotBlank()) { "Clé publique SlowDNS manquante." }
             SshSettings.parse(uri)
             onSave(uri)
         }.onFailure { error = it.message ?: "Profil invalide." }
@@ -84,6 +89,12 @@ fun SshDialog(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Field(udpgw, { udpgw = it }, "Port UDPGW, ex. 7300 (facultatif)", KeyboardType.Number)
+                Text("SlowDNS (facultatif, ignore TLS, proxy et payload)", style = MaterialTheme.typography.titleSmall)
+                Field(dnsttDomain, { dnsttDomain = it }, "Domaine NS, ex. t.mondomaine.com")
+                if (dnsttDomain.isNotBlank()) {
+                    Field(dnsttKey, { dnsttKey = it }, "Clé publique du serveur")
+                    Field(resolver, { resolver = it }, "DNS (défaut 8.8.8.8)")
+                }
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },

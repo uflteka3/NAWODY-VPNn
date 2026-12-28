@@ -10,10 +10,12 @@ import org.json.JSONObject
 /** Session SSH exposée à Xray sous la forme d'un proxy SOCKS local. */
 class SshTunnel private constructor(
     private val session: Session,
-    private val socks: SocksServer
+    private val socks: SocksServer,
+    private val dnstt: Dnstt?
 ) : AutoCloseable {
 
-    val isAlive: Boolean get() = session.isConnected
+    val isAlive: Boolean get() = session.isConnected && dnstt?.isAlive != false
+    val isSlow: Boolean get() = dnstt != null
 
     /** Même format que la conversion d'un lien Xray. */
     fun outboundProjection(): String = JSONObject().put(
@@ -36,6 +38,7 @@ class SshTunnel private constructor(
     override fun close() {
         socks.close()
         session.disconnect()
+        dnstt?.close()
     }
 
     companion object {
@@ -46,16 +49,22 @@ class SshTunnel private constructor(
             session.setPassword(settings.password)
             session.setConfig("StrictHostKeyChecking", "yes")
             session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
-            session.setProxy(TunnelTransport(settings, report))
+            val dnstt = if (settings.dnsttDomain.isBlank()) null else Dnstt.start(context, settings, report)
+            // Avec SlowDNS, SSH passe par le port local du client DNS, sans TLS ni payload.
+            val route = if (dnstt == null) settings else settings.copy(
+                proxyHost = "127.0.0.1", proxyPort = dnstt.port, tls = false, payload = ""
+            )
+            session.setProxy(TunnelTransport(route, report))
             session.serverAliveInterval = 30_000
             try {
-                session.connect(20_000)
+                session.connect(if (dnstt == null) 20_000 else 60_000)
                 report("SSH connecté et authentifié.")
                 val socks = SocksServer(session, settings.udpgwPort)
                 socks.start()
-                return SshTunnel(session, socks)
+                return SshTunnel(session, socks, dnstt)
             } catch (error: Throwable) {
                 session.disconnect()
+                dnstt?.close()
                 throw error
             }
         }

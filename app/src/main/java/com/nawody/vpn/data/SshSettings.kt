@@ -18,7 +18,11 @@ data class SshSettings(
     val proxyPort: Int = 0,
     val payload: String = "",
     /** Port du service udpgw sur le serveur ; 0 = pas d'UDP. */
-    val udpgwPort: Int = 0
+    val udpgwPort: Int = 0,
+    /** SlowDNS : actif quand le domaine est rempli. */
+    val dnsttDomain: String = "",
+    val dnsttKey: String = "",
+    val dnsttResolver: String = ""
 ) {
     /** Machine à laquelle le téléphone se connecte réellement. */
     val entryHost: String get() = proxyHost.ifBlank { host }
@@ -31,6 +35,11 @@ data class SshSettings(
             if (proxyHost.isNotBlank()) add("proxy=${encode("$proxyHost:$proxyPort")}")
             if (payload.isNotBlank()) add("payload=${encode(payload)}")
             if (udpgwPort > 0) add("udpgw=$udpgwPort")
+            if (dnsttDomain.isNotBlank()) {
+                add("dnstt=${encode(dnsttDomain)}")
+                add("pubkey=${encode(dnsttKey)}")
+                if (dnsttResolver.isNotBlank()) add("resolver=${encode(dnsttResolver)}")
+            }
         }.joinToString("&")
         val address = if (':' in host) "[$host]" else host
         return buildString {
@@ -71,7 +80,10 @@ data class SshSettings(
                 proxyHost = proxyHost,
                 proxyPort = proxyPort,
                 payload = query["payload"].orEmpty(),
-                udpgwPort = query["udpgw"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 0
+                udpgwPort = query["udpgw"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 0,
+                dnsttDomain = query["dnstt"].orEmpty(),
+                dnsttKey = query["pubkey"].orEmpty(),
+                dnsttResolver = query["resolver"].orEmpty()
             )
         }
 

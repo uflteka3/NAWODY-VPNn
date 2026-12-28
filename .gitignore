@@ -11,3 +11,6 @@ local.properties
 
 # Generated native dependency (built from pinned XTLS/libXray source in CI)
 app/libs/*.aar
+
+# Client SlowDNS compilé par la CI
+app/src/main/jniLibs/

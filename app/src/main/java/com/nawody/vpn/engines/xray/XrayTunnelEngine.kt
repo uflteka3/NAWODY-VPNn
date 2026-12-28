@@ -45,7 +45,9 @@ class XrayTunnelEngine : TunnelEngine {
             val projection = if (profile.protocol == "SSH") {
                 val settings = SshSettings.parse(profile.rawConfig)
                 udp = settings.udpgwPort > 0
-                ServerCheck.run(settings.entryHost, settings.entryPort) { progress(it, profile) }
+                if (settings.dnsttDomain.isBlank()) {
+                    ServerCheck.run(settings.entryHost, settings.entryPort) { progress(it, profile) }
+                }
                 val tunnel = SshTunnel.open(context, settings) { progress(it, profile) }
                 ssh = tunnel
                 tunnel.outboundProjection()
@@ -132,7 +134,7 @@ class XrayTunnelEngine : TunnelEngine {
         @Volatile private var closed = false
         override val isConnected: Boolean get() = !closed && ssh?.isAlive != false
 
-        override suspend fun measure(): Long? = withContext(Dispatchers.IO) { ConnectionProbe.run(probe) }
+        override suspend fun measure(): Long? = withContext(Dispatchers.IO) { ConnectionProbe.run(probe, if (ssh?.isSlow == true) 30_000 else 10_000) }
 
         override suspend fun close() {
             if (closed) return
