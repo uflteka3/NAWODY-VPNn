@@ -46,6 +46,7 @@ class XrayTunnelEngine : TunnelEngine {
                 .addAddress("10.111.0.1", 32)
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
+                .addDnsServer("8.8.8.8")
                 .addAddress("fd00:1111:2222::1", 128)
                 .addRoute("::", 0)
 
