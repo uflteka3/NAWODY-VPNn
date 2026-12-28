@@ -16,8 +16,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -37,6 +35,7 @@ import com.nawody.vpn.data.Profile
 import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.ui.AccountScreen
 import com.nawody.vpn.ui.HomeScreen
+import com.nawody.vpn.ui.JournalScreen
 import com.nawody.vpn.ui.theme.NawodyTeal
 import com.nawody.vpn.ui.theme.NawodyTheme
 import com.nawody.vpn.vpn.NawodyVpnService
@@ -357,14 +356,7 @@ class MainActivity : ComponentActivity() {
                                 onBackup = ::backupAccountProfiles,
                                 onRestore = ::restoreAccountProfiles
                             )
-                            "Journal" -> LazyColumn(
-                                Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (log.isEmpty()) item { Text("Aucun événement pour le moment.") }
-                                items(log.asReversed()) { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                            }
+                            "Journal" -> JournalScreen(log)
                             else -> HomeScreen(
                                 status = status,
                                 profiles = profiles,

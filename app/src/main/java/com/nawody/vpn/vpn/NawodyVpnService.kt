@@ -55,9 +55,12 @@ class NawodyVpnService : VpnService() {
         connectionJob = serviceScope.launch {
             try {
                 val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
-                xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
-                updateNotification("Tunnel Xray actif")
-                VpnState.publish(TunnelPhase.ACTIVE, "Tunnel Xray actif")
+                val session = xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
+                VpnState.publish(TunnelPhase.CONNECTING, "Test de la connexion au serveur…")
+                val millis = session.measure()
+                    ?: error("le serveur ne répond pas. Ouvre le Journal pour voir pourquoi.")
+                updateNotification("Tunnel actif")
+                VpnState.publish(TunnelPhase.ACTIVE, "Connecté • internet vérifié ($millis ms)")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {

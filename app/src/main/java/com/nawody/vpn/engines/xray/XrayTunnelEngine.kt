@@ -1,6 +1,7 @@
 package com.nawody.vpn.engines.xray
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import com.nawody.vpn.data.Profile
@@ -10,6 +11,7 @@ import com.nawody.vpn.vpn.TunnelPhase
 import com.nawody.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.Inet4Address
 
 /**
  * First Android TUN-backed engine. Supports only share-link / JSON formats
@@ -28,6 +30,10 @@ class XrayTunnelEngine : TunnelEngine {
     ): EngineSession = withContext(Dispatchers.IO) {
         require(supports(profile)) { "Ce profil ne peut pas être traité par le moteur Xray." }
         disconnect()
+
+        // À lire avant de créer le VPN : DNS de l'opérateur, pour trouver l'adresse du serveur.
+        val dnsEndpoint = systemDns(context)
+        val logFile = XrayLog.file(context).apply { delete() }
 
         var tun: ParcelFileDescriptor? = null
         try {
@@ -53,10 +59,11 @@ class XrayTunnelEngine : TunnelEngine {
 
             XrayCoreBridge.installSocketProtection { fd -> vpnService.protect(fd) }
             progress("Protection des sockets configurée. Configuration DNS…", profile)
-            XrayCoreBridge.configureDns(DNS_ENDPOINT)
+            XrayCoreBridge.configureDns(dnsEndpoint)
 
             progress("Construction de la configuration du tunnel…", profile)
-            val config = XrayConfigFactory.build(projection, establishedTun.fd)
+            val probe = ProbeInbound.random()
+            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe)
             progress("Vérification de la configuration Xray…", profile)
             XrayCoreBridge.validateConfig(config)
 
@@ -66,7 +73,7 @@ class XrayTunnelEngine : TunnelEngine {
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
             progress("Moteur Xray démarré. Vérification du trafic à effectuer.", profile)
-            XraySession(establishedTun).also { activeSession = it }
+            XraySession(establishedTun, probe).also { activeSession = it }
         } catch (error: Throwable) {
             VpnState.publish(
                 TunnelPhase.CONNECTING,
@@ -92,11 +99,21 @@ class XrayTunnelEngine : TunnelEngine {
         }
     }
 
+    private fun systemDns(context: Context): String {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val server = manager.getLinkProperties(manager.activeNetwork)?.dnsServers
+            ?.firstOrNull { it is Inet4Address }?.hostAddress
+        return server?.let { "$it:53" } ?: DNS_ENDPOINT
+    }
+
     private class XraySession(
-        private val tun: ParcelFileDescriptor
+        private val tun: ParcelFileDescriptor,
+        private val probe: ProbeInbound
     ) : EngineSession {
         @Volatile private var closed = false
         override val isConnected: Boolean get() = !closed
+
+        override suspend fun measure(): Long? = withContext(Dispatchers.IO) { ConnectionProbe.run(probe) }
 
         override suspend fun close() {
             if (closed) return
