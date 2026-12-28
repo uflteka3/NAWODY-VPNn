@@ -14,6 +14,7 @@ import com.nawody.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.Inet4Address
+import java.net.InetAddress
 
 /**
  * First Android TUN-backed engine. Supports only share-link / JSON formats
@@ -42,7 +43,7 @@ class XrayTunnelEngine : TunnelEngine {
         var udp = false
         try {
             progress("Préparation de la configuration Xray…", profile)
-            val projection = if (profile.protocol == "SSH") {
+            var projection = if (profile.protocol == "SSH") {
                 val settings = SshSettings.parse(profile.rawConfig)
                 udp = settings.udpgwPort > 0
                 if (settings.dnsttDomain.isBlank()) {
@@ -55,6 +56,22 @@ class XrayTunnelEngine : TunnelEngine {
                 XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig)).also { converted ->
                     ServerCheck.target(converted)?.let { (address, port) ->
                         ServerCheck.run(address, port) { progress(it, profile) }
+                    }
+                }
+            }
+            if (ssh == null) {
+                val name = ServerCheck.target(projection)?.first
+                if (name != null && runCatching { InetAddress.getByName(name) }.isFailure) {
+                    progress("DNS du réseau en échec. Essai avec un DNS public…", profile)
+                    val ip = DnsFallback.resolve(name)
+                    if (ip == null) {
+                        progress("Adresse introuvable, même avec un DNS public.", profile)
+                    } else {
+                        progress("Adresse trouvée par le DNS public : $ip", profile)
+                        projection = DnsFallback.pin(projection, name, ip)
+                        ServerCheck.target(projection)?.let { (address, port) ->
+                            ServerCheck.run(address, port) { progress(it, profile) }
+                        }
                     }
                 }
             }
