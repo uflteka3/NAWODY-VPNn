@@ -22,7 +22,14 @@ const pool = DATABASE_URL ? new Pool({
 
 const rateBuckets = new Map();
 function rateLimit(req, res, key, limit = 12, windowMs = 15 * 60 * 1000) {
-  const ip = req.socket.remoteAddress || "unknown";
+  // Render's reverse proxy supplies the originating client address here.
+  // Use the first hop, not req.socket.remoteAddress (which is the proxy).
+  const forwarded = req.headers["x-forwarded-for"];
+  const forwardedValue = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const clientIp = typeof forwardedValue === "string"
+    ? forwardedValue.split(",")[0].trim()
+    : "";
+  const ip = clientIp || req.socket.remoteAddress || "unknown";
   const now = Date.now();
   const bucketKey = ip + ":" + key;
   let bucket = rateBuckets.get(bucketKey);

@@ -1,6 +1,8 @@
 package com.nawody.vpn.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ fun AccountScreen(
     signedInEmail: String?,
     busy: Boolean,
     message: String,
+    serverStatus: String,
     onAuthenticate: (String, String, Boolean) -> Unit,
     onLogout: () -> Unit,
     onBackup: (String) -> Unit,
@@ -46,7 +49,7 @@ fun AccountScreen(
     var recoveryPhrase by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Compte NAWODY", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -82,7 +85,7 @@ fun AccountScreen(
             if (createAccount) Text("10 caractères minimum. Choisis un mot de passe unique.", color = Color.Gray)
             Button(
                 onClick = { onAuthenticate(email.trim(), password, createAccount) },
-                enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                enabled = !busy && email.isNotBlank() && password.length >= (if (createAccount) 10 else 1),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = teal)
             ) { Text(if (busy) "Patiente…" else if (createAccount) "CRÉER LE COMPTE" else "SE CONNECTER") }
@@ -99,5 +102,6 @@ fun AccountScreen(
                 Text("La phrase de récupération n’est jamais envoyée au serveur. Sans elle, les sauvegardes ne peuvent pas être déchiffrées. Conserve-la dans un endroit sûr.", color = Color.DarkGray)
             }
         }
+        Text(serverStatus, color = Color.Gray)
     }
 }

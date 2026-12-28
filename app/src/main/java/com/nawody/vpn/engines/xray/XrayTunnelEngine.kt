@@ -2,15 +2,18 @@ package com.nawody.vpn.engines.xray
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import com.nawody.vpn.data.Profile
+import com.nawody.vpn.data.SshSettings
 import com.nawody.vpn.engines.EngineSession
 import com.nawody.vpn.engines.TunnelEngine
+import com.nawody.vpn.engines.ssh.SshTunnel
+import com.nawody.vpn.vpn.TunnelPhase
+import com.nawody.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.Inet4Address
 
 /**
  * First Android TUN-backed engine. Supports only share-link / JSON formats
@@ -30,16 +33,29 @@ class XrayTunnelEngine : TunnelEngine {
         require(supports(profile)) { "Ce profil ne peut pas être traité par le moteur Xray." }
         disconnect()
 
-        val network = findPhysicalNetwork(context)
-        val interfaceName = context.getSystemService(ConnectivityManager::class.java)
-            .getLinkProperties(network)?.interfaceName
-            ?.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Impossible de déterminer l'interface réseau physique.")
-        vpnService.setUnderlyingNetworks(arrayOf(network))
+        // À lire avant de créer le VPN : DNS de l'opérateur, pour trouver l'adresse du serveur.
+        val dnsEndpoint = systemDns(context)
+        val logFile = XrayLog.file(context).apply { delete() }
 
         var tun: ParcelFileDescriptor? = null
+        var ssh: SshTunnel? = null
         try {
-            val projection = XrayCoreBridge.convertShareLinksToXrayJson(profile.rawConfig)
+            progress("Préparation de la configuration Xray…", profile)
+            val projection = if (profile.protocol == "SSH") {
+                val settings = SshSettings.parse(profile.rawConfig)
+                ServerCheck.run(settings.entryHost, settings.entryPort) { progress(it, profile) }
+                val tunnel = SshTunnel.open(context, settings) { progress(it, profile) }
+                ssh = tunnel
+                tunnel.outboundProjection()
+            } else {
+                XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig)).also { converted ->
+                    ServerCheck.target(converted)?.let { (address, port) ->
+                        ServerCheck.run(address, port) { progress(it, profile) }
+                    }
+                }
+            }
+            progress("Configuration convertie. Création de l’interface VPN…", profile)
+
             val builder = vpnService.Builder()
                 .setSession("NAWODY VPN")
                 .setMtu(XrayConfigFactory.DEFAULT_MTU)
@@ -48,25 +64,46 @@ class XrayTunnelEngine : TunnelEngine {
                 .addDnsServer("1.1.1.1")
                 .addAddress("fd00:1111:2222::1", 128)
                 .addRoute("::", 0)
+            // Les connexions de l'application vers le serveur ne doivent pas repasser par le tunnel.
+            builder.addDisallowedApplication(context.packageName)
 
             val establishedTun = builder.establish()
                 ?: throw IllegalStateException("Android a refusé de créer l'interface TUN.")
             tun = establishedTun
+            progress("Interface TUN créée. Protection des connexions…", profile)
 
             XrayCoreBridge.installSocketProtection { fd -> vpnService.protect(fd) }
-            XrayCoreBridge.configureDns(DNS_ENDPOINT)
-            val config = XrayConfigFactory.build(projection, establishedTun.fd, interfaceName)
+            progress("Protection des sockets configurée. Configuration DNS…", profile)
+            XrayCoreBridge.configureDns(dnsEndpoint)
+
+            progress("Construction de la configuration du tunnel…", profile)
+            val probe = ProbeInbound.random()
+            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe, tcpOnly = ssh != null)
+            progress("Vérification de la configuration Xray…", profile)
             XrayCoreBridge.validateConfig(config)
+
+            progress("Démarrage du moteur Xray…", profile)
             XrayCoreBridge.start(config)
+            progress("Vérification du démarrage Xray…", profile)
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
-            XraySession(establishedTun, vpnService).also { activeSession = it }
+            progress("Moteur Xray démarré. Vérification du trafic à effectuer.", profile)
+            XraySession(establishedTun, probe, ssh).also { activeSession = it }
         } catch (error: Throwable) {
+            VpnState.publish(
+                TunnelPhase.CONNECTING,
+                "Diagnostic Xray : ${error.javaClass.simpleName} — ${error.message ?: "erreur sans détail"}",
+                profile.name
+            )
             runCatching { XrayCoreBridge.stop() }
             runCatching { tun?.close() }
-            vpnService.setUnderlyingNetworks(null)
+            runCatching { ssh?.close() }
             throw error
         }
+    }
+
+    private fun progress(message: String, profile: Profile) {
+        VpnState.publish(TunnelPhase.CONNECTING, message, profile.name)
     }
 
     override suspend fun disconnect() {
@@ -78,37 +115,22 @@ class XrayTunnelEngine : TunnelEngine {
         }
     }
 
-    private fun findPhysicalNetwork(context: Context): Network {
+    private fun systemDns(context: Context): String {
         val manager = context.getSystemService(ConnectivityManager::class.java)
-        val active = manager.activeNetwork
-        if (active != null) {
-            val caps = manager.getNetworkCapabilities(active)
-            val iface = manager.getLinkProperties(active)?.interfaceName
-            if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                !iface.isNullOrBlank()
-            ) return active
-        }
-
-        val candidates = manager.allNetworks.mapNotNull { network ->
-            val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            ) return@mapNotNull null
-            val iface = manager.getLinkProperties(network)?.interfaceName
-                ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Triple(network, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED), iface)
-        }
-        return candidates.maxByOrNull { if (it.second) 1 else 0 }?.first
-            ?: throw IllegalStateException("Aucun réseau physique Internet disponible.")
+        val server = manager.getLinkProperties(manager.activeNetwork)?.dnsServers
+            ?.firstOrNull { it is Inet4Address }?.hostAddress
+        return server?.let { "$it:53" } ?: DNS_ENDPOINT
     }
 
     private class XraySession(
         private val tun: ParcelFileDescriptor,
-        private val vpnService: VpnService
+        private val probe: ProbeInbound,
+        private val ssh: SshTunnel?
     ) : EngineSession {
         @Volatile private var closed = false
         override val isConnected: Boolean get() = !closed
+
+        override suspend fun measure(): Long? = withContext(Dispatchers.IO) { ConnectionProbe.run(probe) }
 
         override suspend fun close() {
             if (closed) return
@@ -118,7 +140,7 @@ class XrayTunnelEngine : TunnelEngine {
                     XrayCoreBridge.stop()
                 } finally {
                     runCatching { tun.close() }
-                    vpnService.setUnderlyingNetworks(null)
+                    runCatching { ssh?.close() }
                 }
             }
         }
@@ -131,7 +153,8 @@ class XrayTunnelEngine : TunnelEngine {
             "VMess / Xray",
             "Trojan / Xray",
             "Shadowsocks",
-            "Xray JSON"
+            "Xray JSON",
+            "SSH"
         )
     }
 }

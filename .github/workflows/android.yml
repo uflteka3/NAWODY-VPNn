@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/interface-et-arret-vpn]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -85,7 +87,22 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build and unit tests
+      # Même clé de test d'une compilation à l'autre, pour installer les mises à jour sans désinstaller.
+      - uses: actions/cache@v4
+        id: debug-key
+        with:
+          path: ~/.android/debug.keystore
+          key: nawody-debug-keystore-v1
+
+      - name: Create the test signing key once
+        if: steps.debug-key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          rm -f ~/.android/debug.keystore
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build debug APK and unit tests
         run: gradle :app:assembleDebug :app:testDebugUnitTest
 
       - name: Upload debug APK
@@ -97,3 +114,19 @@ jobs:
             app/build/libxray-api.txt
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish test APKs as a pre-release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/interface-et-arret-vpn'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          out=app/build/outputs/apk/debug
+          cp "$out/app-arm64-v8a-debug.apk" nawody-64bits.apk
+          cp "$out/app-armeabi-v7a-debug.apk" nawody-32bits.apk
+          gh release delete test-apk --cleanup-tag --yes || true
+          gh release create test-apk nawody-64bits.apk nawody-32bits.apk \
+            --prerelease --target "$HEAD_SHA" \
+            --title "NAWODY VPN - version de test" \
+            --notes "APK de test (debug). Essaie d'abord nawody-64bits.apk."
