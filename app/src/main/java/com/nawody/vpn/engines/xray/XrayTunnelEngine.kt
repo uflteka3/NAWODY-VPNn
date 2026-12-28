@@ -39,6 +39,9 @@ class XrayTunnelEngine : TunnelEngine {
         try {
             progress("Préparation de la configuration Xray…", profile)
             val projection = XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
+            ServerCheck.target(projection)?.let { (address, port) ->
+                ServerCheck.run(address, port) { progress(it, profile) }
+            }
             progress("Configuration convertie. Création de l’interface VPN…", profile)
 
             val builder = vpnService.Builder()
