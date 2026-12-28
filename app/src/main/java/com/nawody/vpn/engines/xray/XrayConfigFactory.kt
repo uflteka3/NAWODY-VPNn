@@ -10,12 +10,14 @@ import org.json.JSONObject
 object XrayConfigFactory {
     const val DEFAULT_MTU = 1500
     const val TUN_INTERFACE_NAME = "xray0"
+    private const val TUN_TAG = "tun-in"
 
     fun build(
         outboundProjection: String,
         tunFd: Int,
         logPath: String? = null,
-        probe: ProbeInbound? = null
+        probe: ProbeInbound? = null,
+        tcpOnly: Boolean = false
     ): String {
         require(tunFd >= 0) { "Descripteur TUN invalide" }
 
@@ -33,6 +35,7 @@ object XrayConfigFactory {
                 .put("port", 0)
                 .put("protocol", "tun")
                 .put("settings", settings)
+                .put("tag", TUN_TAG)
         )
         // Petit proxy local, protégé par un mot de passe aléatoire : sert au test de connexion.
         if (probe != null) inbounds.put(
@@ -51,11 +54,40 @@ object XrayConfigFactory {
             .put("outbounds", outbounds)
             .put("env", JSONObject().put("xray.tun.fd", tunFd.toString()))
 
+        if (tcpOnly) routeDnsOverTcp(config, outbounds)
+
         if (logPath != null) config.put(
             "log",
             JSONObject().put("loglevel", "info").put("access", "none").put("error", logPath)
         )
 
         return config.toString()
+    }
+
+    /**
+     * Un tunnel SSH ne transporte que du TCP : les requêtes DNS du téléphone sont
+     * refaites en TCP à travers le tunnel, et le reste de l'UDP est bloqué.
+     */
+    private fun routeDnsOverTcp(config: JSONObject, outbounds: JSONArray) {
+        outbounds.put(JSONObject().put("protocol", "dns").put("tag", "dns-out"))
+        outbounds.put(JSONObject().put("protocol", "blackhole").put("tag", "block"))
+        config.put(
+            "dns",
+            JSONObject()
+                .put("tag", "dns-query")
+                .put("queryStrategy", "UseIPv4")
+                .put("servers", JSONArray().put("tcp://1.1.1.1"))
+        )
+        fun rule(inbound: String, target: String) = JSONObject()
+            .put("type", "field")
+            .put("inboundTag", JSONArray().put(inbound))
+            .put("outboundTag", target)
+        config.put(
+            "routing",
+            JSONObject().put("rules", JSONArray()
+                .put(rule(TUN_TAG, "dns-out").put("port", "53"))
+                .put(rule(TUN_TAG, "block").put("network", "udp"))
+                .put(rule("dns-query", "proxy")))
+        )
     }
 }

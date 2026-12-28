@@ -5,8 +5,10 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import com.nawody.vpn.data.Profile
+import com.nawody.vpn.data.SshSettings
 import com.nawody.vpn.engines.EngineSession
 import com.nawody.vpn.engines.TunnelEngine
+import com.nawody.vpn.engines.ssh.SshTunnel
 import com.nawody.vpn.vpn.TunnelPhase
 import com.nawody.vpn.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +38,21 @@ class XrayTunnelEngine : TunnelEngine {
         val logFile = XrayLog.file(context).apply { delete() }
 
         var tun: ParcelFileDescriptor? = null
+        var ssh: SshTunnel? = null
         try {
             progress("Préparation de la configuration Xray…", profile)
-            val projection = XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
-            ServerCheck.target(projection)?.let { (address, port) ->
-                ServerCheck.run(address, port) { progress(it, profile) }
+            val projection = if (profile.protocol == "SSH") {
+                val settings = SshSettings.parse(profile.rawConfig)
+                ServerCheck.run(settings.entryHost, settings.entryPort) { progress(it, profile) }
+                val tunnel = SshTunnel.open(context, settings) { progress(it, profile) }
+                ssh = tunnel
+                tunnel.outboundProjection()
+            } else {
+                XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig)).also { converted ->
+                    ServerCheck.target(converted)?.let { (address, port) ->
+                        ServerCheck.run(address, port) { progress(it, profile) }
+                    }
+                }
             }
             progress("Configuration convertie. Création de l’interface VPN…", profile)
 
@@ -66,7 +78,7 @@ class XrayTunnelEngine : TunnelEngine {
 
             progress("Construction de la configuration du tunnel…", profile)
             val probe = ProbeInbound.random()
-            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe)
+            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe, tcpOnly = ssh != null)
             progress("Vérification de la configuration Xray…", profile)
             XrayCoreBridge.validateConfig(config)
 
@@ -76,7 +88,7 @@ class XrayTunnelEngine : TunnelEngine {
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
             progress("Moteur Xray démarré. Vérification du trafic à effectuer.", profile)
-            XraySession(establishedTun, probe).also { activeSession = it }
+            XraySession(establishedTun, probe, ssh).also { activeSession = it }
         } catch (error: Throwable) {
             VpnState.publish(
                 TunnelPhase.CONNECTING,
@@ -85,6 +97,7 @@ class XrayTunnelEngine : TunnelEngine {
             )
             runCatching { XrayCoreBridge.stop() }
             runCatching { tun?.close() }
+            runCatching { ssh?.close() }
             throw error
         }
     }
@@ -111,7 +124,8 @@ class XrayTunnelEngine : TunnelEngine {
 
     private class XraySession(
         private val tun: ParcelFileDescriptor,
-        private val probe: ProbeInbound
+        private val probe: ProbeInbound,
+        private val ssh: SshTunnel?
     ) : EngineSession {
         @Volatile private var closed = false
         override val isConnected: Boolean get() = !closed
@@ -126,6 +140,7 @@ class XrayTunnelEngine : TunnelEngine {
                     XrayCoreBridge.stop()
                 } finally {
                     runCatching { tun.close() }
+                    runCatching { ssh?.close() }
                 }
             }
         }
@@ -138,7 +153,8 @@ class XrayTunnelEngine : TunnelEngine {
             "VMess / Xray",
             "Trojan / Xray",
             "Shadowsocks",
-            "Xray JSON"
+            "Xray JSON",
+            "SSH"
         )
     }
 }

@@ -36,6 +36,7 @@ import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.ui.AccountScreen
 import com.nawody.vpn.ui.HomeScreen
 import com.nawody.vpn.ui.JournalScreen
+import com.nawody.vpn.ui.SshDialog
 import com.nawody.vpn.ui.theme.NawodyTeal
 import com.nawody.vpn.ui.theme.NawodyTheme
 import com.nawody.vpn.vpn.NawodyVpnService
@@ -45,7 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val XRAY_PROTOCOLS = setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON")
+private val SUPPORTED_PROTOCOLS = setOf("VLESS / Xray", "VMess / Xray", "Trojan / Xray", "Shadowsocks", "Xray JSON", "SSH")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by rememberSaveable { mutableStateOf("Accueil") }
                 var selectedProfileId by remember { mutableStateOf(preferences.getString("selected", null)) }
                 var showAdd by rememberSaveable { mutableStateOf(false) }
+                var showSsh by rememberSaveable { mutableStateOf(false) }
                 var showManual by rememberSaveable { mutableStateOf(false) }
                 var pasted by rememberSaveable { mutableStateOf("") }
                 var showPaste by rememberSaveable { mutableStateOf(false) }
@@ -303,7 +305,7 @@ class MainActivity : ComponentActivity() {
                     val profile = selectedProfile
                     if (profile == null) {
                         showAdd = true
-                    } else if (profile.protocol !in XRAY_PROTOCOLS) {
+                    } else if (profile.protocol !in SUPPORTED_PROTOCOLS) {
                         toast("${profile.protocol} n'est pas encore pris en charge.")
                     } else {
                         val prepare = VpnService.prepare(this@MainActivity)
@@ -361,7 +363,7 @@ class MainActivity : ComponentActivity() {
                                 status = status,
                                 profiles = profiles,
                                 selected = selectedProfile,
-                                isSupported = { it.protocol in XRAY_PROTOCOLS },
+                                isSupported = { it.protocol in SUPPORTED_PROTOCOLS },
                                 onPower = ::onPower,
                                 onSelect = ::select,
                                 onAdd = { showAdd = true },
@@ -378,6 +380,7 @@ class MainActivity : ComponentActivity() {
                     title = { Text("Ajouter un profil") },
                     text = {
                         Column {
+                            TextButton(onClick = { showAdd = false; showSsh = true }, modifier = Modifier.fillMaxWidth()) { Text("Créer un profil SSH (SNI, payload)") }
                             TextButton(onClick = { showAdd = false; showPaste = true }, modifier = Modifier.fillMaxWidth()) { Text("Coller un lien ou une configuration") }
                             TextButton(onClick = { showAdd = false; picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Ouvrir un fichier") }
                             TextButton(onClick = {
@@ -390,6 +393,13 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     confirmButton = { TextButton(onClick = { showAdd = false }) { Text("Fermer") } }
+                )
+                if (showSsh) SshDialog(
+                    onDismiss = { showSsh = false },
+                    onSave = { uri ->
+                        addProfiles(ConfigParser.parseAll(uri, "Formulaire SSH"))
+                        showSsh = false
+                    }
                 )
                 pendingDelete?.let { profile ->
                     AlertDialog(
