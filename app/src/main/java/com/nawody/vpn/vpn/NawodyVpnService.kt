@@ -9,7 +9,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.net.VpnService
 import com.nawody.vpn.MainActivity
+import com.nawody.vpn.R
 import com.nawody.vpn.data.Profile
+import com.nawody.vpn.engines.EngineSession
 import com.nawody.vpn.engines.xray.XrayTunnelEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -18,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -50,21 +53,27 @@ class NawodyVpnService : VpnService() {
         connecting = true
         createNotificationChannel()
         startAsForeground(buildNotification("Connexion Xray en cours…"))
-        publishState("Connexion en cours…")
+        VpnState.publish(TunnelPhase.CONNECTING, "Connexion en cours…", name)
+        val previous = connectionJob
         connectionJob = serviceScope.launch {
+            previous?.cancelAndJoin()
+            val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
             try {
-                val profile = Profile(UUID.randomUUID().toString(), name, protocol, raw, "NAWODY")
-                xrayEngine.connect(this@NawodyVpnService, this@NawodyVpnService, profile)
-                updateNotification("Tunnel Xray actif")
-                publishState("Tunnel Xray actif")
+                var session = open(profile)
+                connecting = false
+                while (true) {
+                    watch(session)
+                    session = reconnect(profile)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                val failure = "Échec VPN : ${error.message ?: "erreur inconnue"}"
+                val reason = if (error.message == "no valid outbound found") "ce lien n'est pas accepté par le moteur Xray."
+                    else error.message ?: "erreur inconnue"
+                val failure = "Échec VPN : $reason"
                 updateNotification(failure)
-                publishState(failure)
+                VpnState.publish(TunnelPhase.ERROR, failure)
                 runCatching { xrayEngine.disconnect() }
-                setUnderlyingNetworks(null)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             } finally {
@@ -73,13 +82,51 @@ class NawodyVpnService : VpnService() {
         }
     }
 
+    private suspend fun open(profile: Profile): EngineSession {
+        val session = xrayEngine.connect(this, this, profile)
+        VpnState.publish(TunnelPhase.CONNECTING, "Test de la connexion au serveur…")
+        val millis = session.measure()
+            ?: error("le serveur ne répond pas. Ouvre le Journal pour voir pourquoi.")
+        updateNotification("Tunnel actif")
+        VpnState.publish(TunnelPhase.ACTIVE, "Connecté • internet vérifié ($millis ms)")
+        return session
+    }
+
+    /** Rend la main quand le tunnel ne répond plus. */
+    private suspend fun watch(session: EngineSession) {
+        var failures = 0
+        while (failures < 2) {
+            delay(if (failures == 0) 20_000L else 5_000L)
+            if (!session.isConnected) return
+            failures = if (session.measure() == null) failures + 1 else 0
+        }
+    }
+
+    private suspend fun reconnect(profile: Profile): EngineSession {
+        var last: Throwable? = null
+        for (attempt in 1..MAX_RECONNECTS) {
+            updateNotification("Connexion perdue, nouvel essai…")
+            VpnState.publish(TunnelPhase.CONNECTING, "Connexion perdue. Essai $attempt sur $MAX_RECONNECTS…")
+            runCatching { xrayEngine.disconnect() }
+            delay(attempt * 3_000L)
+            try {
+                return open(profile)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                last = error
+            }
+        }
+        throw last ?: IllegalStateException("reconnexion impossible")
+    }
+
     private fun stopConnection(startId: Int) {
+        VpnState.publish(TunnelPhase.STOPPING, "Arrêt en cours…")
         serviceScope.launch {
             connectionJob?.cancelAndJoin()
             connectionJob = null
             runCatching { xrayEngine.disconnect() }
-            setUnderlyingNetworks(null)
-            publishState("Aucun tunnel actif")
+            VpnState.publish(TunnelPhase.IDLE, "Aucun tunnel actif", null)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
@@ -121,21 +168,26 @@ class NawodyVpnService : VpnService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, NawodyVpnService::class.java).setAction(ACTION_DISCONNECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle("NAWODY VPN")
             .setContentText(message.take(120))
             .setContentIntent(openApp)
             .setOngoing(message.contains("actif") || message.contains("Connexion"))
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    "Arrêter",
+                    stopIntent
+                ).build()
+            )
             .build()
-    }
-
-    private fun publishState(message: String) {
-        sendBroadcast(
-            Intent(ACTION_STATE)
-                .setPackage(packageName)
-                .putExtra(EXTRA_STATE, message)
-        )
     }
 
     private fun updateNotification(message: String) {
@@ -148,8 +200,7 @@ class NawodyVpnService : VpnService() {
             connectionJob?.cancelAndJoin()
             connectionJob = null
             runCatching { xrayEngine.disconnect() }
-            setUnderlyingNetworks(null)
-            publishState("Autorisation VPN révoquée")
+            VpnState.publish(TunnelPhase.IDLE, "Autorisation VPN révoquée", null)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -163,12 +214,11 @@ class NawodyVpnService : VpnService() {
     companion object {
         const val ACTION_CONNECT = "com.nawody.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.nawody.vpn.action.DISCONNECT"
-        const val ACTION_STATE = "com.nawody.vpn.action.STATE"
         const val EXTRA_RAW_CONFIG = "com.nawody.vpn.extra.RAW_CONFIG"
         const val EXTRA_PROTOCOL = "com.nawody.vpn.extra.PROTOCOL"
         const val EXTRA_NAME = "com.nawody.vpn.extra.NAME"
-        const val EXTRA_STATE = "com.nawody.vpn.extra.STATE"
         private const val CHANNEL_ID = "nawody_vpn"
         private const val NOTIFICATION_ID = 701
+        private const val MAX_RECONNECTS = 5
     }
 }
