@@ -39,10 +39,12 @@ class XrayTunnelEngine : TunnelEngine {
 
         var tun: ParcelFileDescriptor? = null
         var ssh: SshTunnel? = null
+        var udp = false
         try {
             progress("Préparation de la configuration Xray…", profile)
             val projection = if (profile.protocol == "SSH") {
                 val settings = SshSettings.parse(profile.rawConfig)
+                udp = settings.udpgwPort > 0
                 ServerCheck.run(settings.entryHost, settings.entryPort) { progress(it, profile) }
                 val tunnel = SshTunnel.open(context, settings) { progress(it, profile) }
                 ssh = tunnel
@@ -78,7 +80,7 @@ class XrayTunnelEngine : TunnelEngine {
 
             progress("Construction de la configuration du tunnel…", profile)
             val probe = ProbeInbound.random()
-            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe, tcpOnly = ssh != null)
+            val config = XrayConfigFactory.build(projection, establishedTun.fd, logFile.absolutePath, probe, tcpOnly = ssh != null, allowUdp = udp)
             progress("Vérification de la configuration Xray…", profile)
             XrayCoreBridge.validateConfig(config)
 
@@ -128,7 +130,7 @@ class XrayTunnelEngine : TunnelEngine {
         private val ssh: SshTunnel?
     ) : EngineSession {
         @Volatile private var closed = false
-        override val isConnected: Boolean get() = !closed
+        override val isConnected: Boolean get() = !closed && ssh?.isAlive != false
 
         override suspend fun measure(): Long? = withContext(Dispatchers.IO) { ConnectionProbe.run(probe) }
 

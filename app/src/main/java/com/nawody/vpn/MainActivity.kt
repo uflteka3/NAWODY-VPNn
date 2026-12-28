@@ -31,9 +31,13 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.nawody.vpn.data.ApiStatusClient
 import com.nawody.vpn.data.AuthClient
 import com.nawody.vpn.data.ConfigParser
+import com.nawody.vpn.data.LockedConfig
+import com.nawody.vpn.data.SshSettings
 import com.nawody.vpn.data.Profile
 import com.nawody.vpn.data.ProfileStore
 import com.nawody.vpn.ui.AccountScreen
+import com.nawody.vpn.ui.EditRawDialog
+import com.nawody.vpn.ui.PasswordDialog
 import com.nawody.vpn.ui.HomeScreen
 import com.nawody.vpn.ui.JournalScreen
 import com.nawody.vpn.ui.SshDialog
@@ -74,6 +78,10 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by rememberSaveable { mutableStateOf("Accueil") }
                 var selectedProfileId by remember { mutableStateOf(preferences.getString("selected", null)) }
                 var showAdd by rememberSaveable { mutableStateOf(false) }
+                var pendingEdit by remember { mutableStateOf<Profile?>(null) }
+                var pendingLock by remember { mutableStateOf<Profile?>(null) }
+                var lockedText by remember { mutableStateOf<String?>(null) }
+                var lockedOutput by remember { mutableStateOf<String?>(null) }
                 var showSsh by rememberSaveable { mutableStateOf(false) }
                 var showManual by rememberSaveable { mutableStateOf(false) }
                 var pasted by rememberSaveable { mutableStateOf("") }
@@ -126,6 +134,20 @@ class MainActivity : ComponentActivity() {
                             select(fresh.first())
                             toast("${fresh.size} profil(s) ajouté(s).")
                         }
+                    }
+                }
+
+                fun importText(text: String, source: String) {
+                    if (LockedConfig.isLocked(text)) lockedText = text
+                    else addProfiles(ConfigParser.parseAll(text, source))
+                }
+
+                fun replaceProfile(updated: Profile) {
+                    val index = profiles.indexOfFirst { it.id == updated.id }
+                    if (index >= 0) {
+                        profiles[index] = updated
+                        persistProfiles()
+                        toast("Profil modifié.")
                     }
                 }
 
@@ -254,7 +276,7 @@ class MainActivity : ComponentActivity() {
                             withContext(Dispatchers.IO) {
                                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                             }
-                        }.onSuccess { addProfiles(ConfigParser.parseAll(it, "Fichier")) }
+                        }.onSuccess { importText(it, "Fichier") }
                             .onFailure { toast("Lecture impossible : ${it.message ?: "erreur"}") }
                     }
                 }
@@ -270,6 +292,11 @@ class MainActivity : ComponentActivity() {
                     val profile = pendingExport
                     pendingExport = null
                     if (uri != null && profile != null) write(uri, profile.rawConfig)
+                }
+                val lockedExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+                    val content = lockedOutput
+                    lockedOutput = null
+                    if (uri != null && content != null) write(uri, content)
                 }
                 val exportAllLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
                     if (uri != null) write(uri, profiles.joinToString("\n\n") { "# NAWODY | ${it.name} | ${it.protocol}\n${it.rawConfig}" })
@@ -369,7 +396,9 @@ class MainActivity : ComponentActivity() {
                                 onAdd = { showAdd = true },
                                 onExport = { pendingExport = it; exportLauncher.launch("nawody.conf") },
                                 onExportAll = { exportAllLauncher.launch("nawody-profils.txt") },
-                                onDelete = { pendingDelete = it }
+                                onDelete = { pendingDelete = it },
+                                onEdit = { pendingEdit = it },
+                                onExportLocked = { pendingLock = it }
                             )
                         }
                     }
@@ -386,7 +415,7 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = {
                                 showAdd = false
                                 qrScanner.startScan()
-                                    .addOnSuccessListener(this@MainActivity) { addProfiles(ConfigParser.parseAll(it.rawValue.orEmpty(), "QR Code")) }
+                                    .addOnSuccessListener(this@MainActivity) { importText(it.rawValue.orEmpty(), "QR Code") }
                                     .addOnFailureListener(this@MainActivity) { toast("Scan impossible.") }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Scanner un QR Code") }
                             TextButton(onClick = { showAdd = false; showManual = true }, modifier = Modifier.fillMaxWidth()) { Text("Saisie manuelle") }
@@ -401,6 +430,48 @@ class MainActivity : ComponentActivity() {
                         showSsh = false
                     }
                 )
+                pendingEdit?.let { profile ->
+                    val ssh = if (profile.protocol == "SSH") runCatching { SshSettings.parse(profile.rawConfig) }.getOrNull() else null
+                    if (ssh != null) SshDialog(
+                        onDismiss = { pendingEdit = null },
+                        onSave = { uri ->
+                            ConfigParser.parse(uri, profile.source)?.let { replaceProfile(it.copy(id = profile.id)) }
+                            pendingEdit = null
+                        },
+                        initial = ssh,
+                        initialName = profile.name
+                    ) else EditRawDialog(profile, onDismiss = { pendingEdit = null }) { updated ->
+                        val protocol = ConfigParser.parse(updated.rawConfig, updated.source)?.protocol
+                        if (protocol == null || protocol == "Format non reconnu") toast("Format non reconnu : profil non modifié.")
+                        else replaceProfile(updated.copy(protocol = protocol))
+                        pendingEdit = null
+                    }
+                }
+                pendingLock?.let { profile ->
+                    PasswordDialog("Protéger le fichier", onDismiss = { pendingLock = null }) { password ->
+                        pendingLock = null
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.Default) {
+                                    LockedConfig.lock("# NAWODY | ${profile.name} | ${profile.protocol}\n${profile.rawConfig}", password)
+                                }
+                            }.onSuccess {
+                                lockedOutput = it
+                                lockedExportLauncher.launch("nawody.nwd")
+                            }.onFailure { toast("Chiffrement impossible.") }
+                        }
+                    }
+                }
+                lockedText?.let { locked ->
+                    PasswordDialog("Ouvrir le fichier protégé", onDismiss = { lockedText = null }) { password ->
+                        lockedText = null
+                        scope.launch {
+                            runCatching { withContext(Dispatchers.Default) { LockedConfig.unlock(locked, password) } }
+                                .onSuccess { addProfiles(ConfigParser.parseAll(it, "Fichier protégé")) }
+                                .onFailure { toast("Mot de passe incorrect ou fichier abîmé.") }
+                        }
+                    }
+                }
                 pendingDelete?.let { profile ->
                     AlertDialog(
                         onDismissRequest = { pendingDelete = null },
@@ -419,7 +490,7 @@ class MainActivity : ComponentActivity() {
                     title = { Text("Coller une configuration") },
                     text = { OutlinedTextField(value = pasted, onValueChange = { pasted = it }, label = { Text("Lien(s) ou configuration") }, minLines = 3, maxLines = 8) },
                     confirmButton = { TextButton(onClick = {
-                        addProfiles(ConfigParser.parseAll(pasted, "Collage"))
+                        importText(pasted, "Collage")
                         pasted = ""
                         showPaste = false
                     }, enabled = pasted.isNotBlank()) { Text("Importer") } },

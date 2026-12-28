@@ -13,6 +13,8 @@ class SshTunnel private constructor(
     private val socks: SocksServer
 ) : AutoCloseable {
 
+    val isAlive: Boolean get() = session.isConnected
+
     /** Même format que la conversion d'un lien Xray. */
     fun outboundProjection(): String = JSONObject().put(
         "outbounds",
@@ -49,7 +51,7 @@ class SshTunnel private constructor(
             try {
                 session.connect(20_000)
                 report("SSH connecté et authentifié.")
-                val socks = SocksServer(session)
+                val socks = SocksServer(session, settings.udpgwPort)
                 socks.start()
                 return SshTunnel(session, socks)
             } catch (error: Throwable) {

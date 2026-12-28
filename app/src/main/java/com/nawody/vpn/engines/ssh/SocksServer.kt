@@ -12,10 +12,10 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
- * Proxy SOCKS5 local (TCP seulement) : chaque connexion passe dans un canal SSH.
+ * Proxy SOCKS5 local : chaque connexion passe dans un canal SSH (UDP via udpgw).
  * Protégé par un mot de passe aléatoire pour que les autres applications ne l'utilisent pas.
  */
-class SocksServer(private val session: Session) : AutoCloseable {
+class SocksServer(private val session: Session, private val udpgwPort: Int = 0) : AutoCloseable {
     val user: String = UUID.randomUUID().toString()
     val password: String = UUID.randomUUID().toString()
 
@@ -50,6 +50,7 @@ class SocksServer(private val session: Session) : AutoCloseable {
                 else -> return reply(output, 8)
             }
             val targetPort = input.readUnsignedShort()
+            if (command == 3 && udpgwPort > 0) return associateUdp(client, input, output)
             if (command != 1 || host == null) return reply(output, 7)
 
             val direct = session.openChannel("direct-tcpip") as ChannelDirectTCPIP
@@ -76,6 +77,21 @@ class SocksServer(private val session: Session) : AutoCloseable {
         } finally {
             channel?.disconnect()
             runCatching { client.close() }
+        }
+    }
+
+    private fun associateUdp(client: Socket, input: InputStream, output: OutputStream) {
+        UdpRelay(session, udpgwPort, pool).use { relay ->
+            try {
+                relay.start()
+            } catch (error: Exception) {
+                return reply(output, 5)
+            }
+            output.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, (relay.port shr 8).toByte(), relay.port.toByte()))
+            output.flush()
+            // L'association dure tant que la connexion de contrôle reste ouverte.
+            client.soTimeout = 0
+            while (input.read() >= 0) Unit
         }
     }
 

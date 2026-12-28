@@ -16,16 +16,24 @@ import com.nawody.vpn.data.SshSettings
 
 /** Formulaire SSH : serveur, compte, puis SNI, proxy et payload facultatifs. */
 @Composable
-fun SshDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var host by rememberSaveable { mutableStateOf("") }
-    var port by rememberSaveable { mutableStateOf("22") }
-    var user by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var tls by rememberSaveable { mutableStateOf(false) }
-    var sni by rememberSaveable { mutableStateOf("") }
-    var proxy by rememberSaveable { mutableStateOf("") }
-    var payload by rememberSaveable { mutableStateOf("") }
+fun SshDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    initial: SshSettings? = null,
+    initialName: String = ""
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var host by rememberSaveable { mutableStateOf(initial?.host.orEmpty()) }
+    var port by rememberSaveable { mutableStateOf((initial?.port ?: 22).toString()) }
+    var user by rememberSaveable { mutableStateOf(initial?.user.orEmpty()) }
+    var password by rememberSaveable { mutableStateOf(initial?.password.orEmpty()) }
+    var tls by rememberSaveable { mutableStateOf(initial?.tls ?: false) }
+    var sni by rememberSaveable { mutableStateOf(initial?.sni.orEmpty()) }
+    var proxy by rememberSaveable {
+        mutableStateOf(initial?.takeIf { it.proxyHost.isNotBlank() }?.let { "${it.proxyHost}:${it.proxyPort}" }.orEmpty())
+    }
+    var payload by rememberSaveable { mutableStateOf(initial?.payload.orEmpty()) }
+    var udpgw by rememberSaveable { mutableStateOf(initial?.udpgwPort?.takeIf { it > 0 }?.toString().orEmpty()) }
     var error by rememberSaveable { mutableStateOf("") }
 
     fun save() {
@@ -33,9 +41,10 @@ fun SshDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
             val (proxyHost, proxyPort) =
                 if (proxy.isBlank()) "" to 0 else SshSettings.splitAddress(proxy, 80)
             val (_, serverPort) = SshSettings.splitAddress("serveur:${port.trim()}", 22)
+            val udpgwPort = if (udpgw.isBlank()) 0 else SshSettings.splitAddress("udpgw:${udpgw.trim()}", 7300).second
             val uri = SshSettings(
                 host.trim(), serverPort, user.trim(), password,
-                tls, sni.trim(), proxyHost, proxyPort, payload.trim()
+                tls, sni.trim(), proxyHost, proxyPort, payload.trim(), udpgwPort
             ).toUri(name.trim().ifBlank { host.trim() })
             SshSettings.parse(uri)
             onSave(uri)
@@ -74,6 +83,7 @@ fun SshDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                     "Balises : [host] [port] [host_port] [crlf] [split] [ua]",
                     style = MaterialTheme.typography.bodySmall
                 )
+                Field(udpgw, { udpgw = it }, "Port UDPGW, ex. 7300 (facultatif)", KeyboardType.Number)
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },

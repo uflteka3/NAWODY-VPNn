@@ -36,7 +36,9 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onExport: (Profile) -> Unit,
     onExportAll: () -> Unit,
-    onDelete: (Profile) -> Unit
+    onDelete: (Profile) -> Unit,
+    onEdit: (Profile) -> Unit,
+    onExportLocked: (Profile) -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -66,7 +68,7 @@ fun HomeScreen(
             )
         }
         items(profiles, key = { it.id }) { profile ->
-            ProfileRow(profile, profile.id == selected?.id, isSupported(profile), onSelect, onExport, onDelete)
+            ProfileRow(profile, profile.id == selected?.id, isSupported(profile), onSelect, onExport, onDelete, onEdit, onExportLocked)
         }
     }
 }
@@ -112,7 +114,9 @@ private fun ProfileRow(
     supported: Boolean,
     onSelect: (Profile) -> Unit,
     onExport: (Profile) -> Unit,
-    onDelete: (Profile) -> Unit
+    onDelete: (Profile) -> Unit,
+    onEdit: (Profile) -> Unit,
+    onExportLocked: (Profile) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     Card(
@@ -134,6 +138,8 @@ private fun ProfileRow(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Modifier") }, onClick = { menu = false; onEdit(profile) })
+                    DropdownMenuItem(text = { Text("Exporter avec mot de passe") }, onClick = { menu = false; onExportLocked(profile) })
                     DropdownMenuItem(text = { Text("Exporter") }, onClick = { menu = false; onExport(profile) })
                     DropdownMenuItem(text = { Text("Supprimer") }, onClick = { menu = false; onDelete(profile) })
                 }

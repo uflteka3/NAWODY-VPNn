@@ -17,7 +17,8 @@ object XrayConfigFactory {
         tunFd: Int,
         logPath: String? = null,
         probe: ProbeInbound? = null,
-        tcpOnly: Boolean = false
+        tcpOnly: Boolean = false,
+        allowUdp: Boolean = false
     ): String {
         require(tunFd >= 0) { "Descripteur TUN invalide" }
 
@@ -54,7 +55,7 @@ object XrayConfigFactory {
             .put("outbounds", outbounds)
             .put("env", JSONObject().put("xray.tun.fd", tunFd.toString()))
 
-        if (tcpOnly) routeDnsOverTcp(config, outbounds)
+        if (tcpOnly) routeDnsOverTcp(config, outbounds, allowUdp)
 
         if (logPath != null) config.put(
             "log",
@@ -66,9 +67,9 @@ object XrayConfigFactory {
 
     /**
      * Un tunnel SSH ne transporte que du TCP : les requêtes DNS du téléphone sont
-     * refaites en TCP à travers le tunnel, et le reste de l'UDP est bloqué.
+     * refaites en TCP à travers le tunnel. Le reste de l'UDP est bloqué sans udpgw.
      */
-    private fun routeDnsOverTcp(config: JSONObject, outbounds: JSONArray) {
+    private fun routeDnsOverTcp(config: JSONObject, outbounds: JSONArray, allowUdp: Boolean) {
         outbounds.put(JSONObject().put("protocol", "dns").put("tag", "dns-out"))
         outbounds.put(JSONObject().put("protocol", "blackhole").put("tag", "block"))
         config.put(
@@ -82,12 +83,9 @@ object XrayConfigFactory {
             .put("type", "field")
             .put("inboundTag", JSONArray().put(inbound))
             .put("outboundTag", target)
-        config.put(
-            "routing",
-            JSONObject().put("rules", JSONArray()
-                .put(rule(TUN_TAG, "dns-out").put("port", "53"))
-                .put(rule(TUN_TAG, "block").put("network", "udp"))
-                .put(rule("dns-query", "proxy")))
-        )
+        val rules = JSONArray().put(rule(TUN_TAG, "dns-out").put("port", "53"))
+        if (!allowUdp) rules.put(rule(TUN_TAG, "block").put("network", "udp"))
+        rules.put(rule("dns-query", "proxy"))
+        config.put("routing", JSONObject().put("rules", rules))
     }
 }
