@@ -18,4 +18,20 @@ class ConfigParserTest {
     }
     @Test fun emptyInputIsRejected() { assertNull(ConfigParser.parse("  ", "test")) }
     @Test fun unknownInputIsNotMisclassified() { assertEquals("Format non reconnu", ConfigParser.parse("not-a-profile", "test")?.protocol) }
+    @Test fun decodesNameFromFragment() {
+        assertEquals("Mon serveur", ConfigParser.parse("vless://id@example.org:443#Mon%20serveur", "test")?.name)
+    }
+    @Test fun readsVmessName() {
+        val payload = java.util.Base64.getEncoder().encodeToString("{\"ps\":\"Paris\"}".toByteArray())
+        assertEquals("Paris", ConfigParser.parse("vmess://$payload", "test")?.name)
+    }
+    @Test fun splitsSeveralLinks() {
+        assertEquals(2, ConfigParser.parseAll("vless://a@example.org:443\ntrojan://b@example.org:443", "test").size)
+    }
+    @Test fun reimportsExportedBundle() {
+        val bundle = "# NAWODY | A | VLESS / Xray\nvless://a@example.org:443\n\n# NAWODY | B | SSH\nssh://u@example.org:22"
+        val profiles = ConfigParser.parseAll(bundle, "test")
+        assertEquals(listOf("A", "B"), profiles.map { it.name })
+        assertEquals(listOf("VLESS / Xray", "SSH"), profiles.map { it.protocol })
+    }
 }

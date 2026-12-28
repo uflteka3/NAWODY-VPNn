@@ -14,6 +14,8 @@ interface TunnelEngine {
 
 interface EngineSession {
     val isConnected: Boolean
+    /** Durée d'un aller-retour réel à travers le serveur en ms, ou null s'il ne répond pas. */
+    suspend fun measure(): Long?
     suspend fun close()
 }
 
