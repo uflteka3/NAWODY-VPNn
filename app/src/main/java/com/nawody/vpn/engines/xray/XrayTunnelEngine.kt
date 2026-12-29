@@ -42,7 +42,8 @@ class XrayTunnelEngine : TunnelEngine {
         var ssh: SshTunnel? = null
         var udp = false
         try {
-            progress("Préparation de la configuration Xray…", profile)
+            val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            progress("NAWODY $version : préparation de la configuration…", profile)
             var projection = if (profile.protocol == "SSH") {
                 val settings = SshSettings.parse(profile.rawConfig)
                 udp = settings.udpgwPort > 0
@@ -53,26 +54,25 @@ class XrayTunnelEngine : TunnelEngine {
                 ssh = tunnel
                 tunnel.outboundProjection()
             } else {
-                XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig)).also { converted ->
-                    ServerCheck.target(converted)?.let { (address, port) ->
-                        ServerCheck.run(address, port) { progress(it, profile) }
-                    }
-                }
+                XrayCoreBridge.convertShareLinksToXrayJson(VmessLink.normalize(profile.rawConfig))
             }
             if (ssh == null) {
-                val name = ServerCheck.target(projection)?.first
-                if (name != null && runCatching { InetAddress.getByName(name) }.isFailure) {
-                    progress("DNS du réseau en échec. Essai avec un DNS public…", profile)
-                    val ip = DnsFallback.resolve(name)
-                    if (ip == null) {
-                        progress("Adresse introuvable, même avec un DNS public.", profile)
-                    } else {
-                        progress("Adresse trouvée par le DNS public : $ip", profile)
-                        projection = DnsFallback.pin(projection, name, ip)
-                        ServerCheck.target(projection)?.let { (address, port) ->
-                            ServerCheck.run(address, port) { progress(it, profile) }
+                progress("Réglages du lien : ${DnsFallback.describe(projection)}", profile)
+                ServerCheck.target(projection)?.let { (name, port) ->
+                    // L'adresse est résolue avant le VPN, puis donnée telle quelle au moteur.
+                    var ip = runCatching {
+                        InetAddress.getAllByName(name).let { all ->
+                            (all.firstOrNull { it is Inet4Address } ?: all.first()).hostAddress
                         }
+                    }.getOrNull()
+                    if (ip == null) {
+                        progress("DNS du réseau en échec. Essai avec un DNS public…", profile)
+                        ip = DnsFallback.resolve(name)
                     }
+                    val found = ip ?: error("adresse de $name introuvable sur ce réseau, même avec un DNS public.")
+                    progress("Adresse de $name : $found", profile)
+                    if (found != name) projection = DnsFallback.pin(projection, name, found)
+                    ServerCheck.run(found, port) { progress(it, profile) }
                 }
             }
             progress("Configuration convertie. Création de l’interface VPN…", profile)

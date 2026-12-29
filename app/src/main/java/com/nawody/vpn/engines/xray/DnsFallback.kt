@@ -6,13 +6,41 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import kotlin.random.Random
 
 /** Quand le DNS du réseau échoue, demande l'adresse du serveur à un DNS public. */
 object DnsFallback {
     private val SERVERS = listOf("1.1.1.1", "8.8.8.8")
 
-    fun resolve(name: String): String? {
+    fun resolve(name: String): String? = resolveUdp(name) ?: resolveHttps(name)
+
+    /** DNS sur HTTPS, pour les réseaux qui bloquent le port 53. */
+    private fun resolveHttps(name: String): String? {
+        for (server in SERVERS) {
+            val address = runCatching {
+                val id = Random.nextInt(0x10000)
+                val connection = URL("https://$server/dns-query").openConnection() as HttpsURLConnection
+                try {
+                    connection.connectTimeout = 5_000
+                    connection.readTimeout = 5_000
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/dns-message")
+                    connection.setRequestProperty("Accept", "application/dns-message")
+                    connection.outputStream.use { it.write(query(id, name)) }
+                    parse(id, connection.inputStream.use { it.readBytes() })
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+            if (address != null) return address
+        }
+        return null
+    }
+
+    private fun resolveUdp(name: String): String? {
         for (server in SERVERS) {
             val address = runCatching {
                 DatagramSocket().use { socket ->
@@ -72,6 +100,22 @@ object DnsFallback {
             null
         }.getOrNull()
     }
+
+    /** Réglages de transport d'un lien, sans identifiant ni mot de passe. */
+    fun describe(projection: String): String = runCatching {
+        val stream = JSONObject(projection).getJSONArray("outbounds").getJSONObject(0)
+            .optJSONObject("streamSettings") ?: return "transport par défaut"
+        val network = stream.optString("network").ifEmpty { "tcp" }
+        val security = stream.optString("security").ifEmpty { "aucune" }
+        val transport = stream.optJSONObject("${network}Settings")
+            ?: stream.optJSONObject("wsSettings")
+        val sni = stream.optJSONObject("tlsSettings")?.optString("serverName").orEmpty()
+        val host = transport?.optString("host").orEmpty()
+            .ifEmpty { transport?.optJSONObject("headers")?.optString("Host").orEmpty() }
+        val path = transport?.optString("path").orEmpty()
+        "réseau $network, sécurité $security, SNI ${sni.ifEmpty { "-" }}, " +
+            "hôte ${host.ifEmpty { "-" }}, chemin ${path.ifEmpty { "-" }}"
+    }.getOrDefault("illisibles")
 
     /** Remplace le nom par l'adresse IP, en gardant le nom pour TLS (SNI) et l'en-tête Host. */
     fun pin(projection: String, name: String, ip: String): String {
