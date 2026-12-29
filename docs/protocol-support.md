@@ -5,7 +5,7 @@ Cette page sépare la détection/import de la connexion réelle. NAWODY ne doit 
 | Famille | Détection initiale | Moteur Android | État |
 |---|---|---|---|
 | V2Ray/Xray | VLESS, VMess, Trojan, Shadowsocks, JSON Xray | libXray + Android TUN | Premier adaptateur présent ; trafic réel non validé |
-| SSH | URI ssh:// et quelques formes OpenSSH/clé-valeur | À intégrer | Import seulement |
+| SSH (direct, TLS/SNI, proxy, payload) | URI ssh:// ou formulaire | JSch + SOCKS local + Android TUN (TCP et DNS) | Présent ; trafic réel non validé |
 | TLS/SSL (stunnel) | Fichier de type stunnel client avec accept/connect et options TLS | À intégrer (stunnel/OpenSSL) | Import seulement |
 | TLS/SSL | URI HTTPS sélectionnée manuellement ou champ de configuration | À définir selon le protocole de transport attendu | Import seulement |
 | HTTP | URI http:// et formats proxy textuels simples | À intégrer (HTTP proxy / CONNECT) | Import seulement |

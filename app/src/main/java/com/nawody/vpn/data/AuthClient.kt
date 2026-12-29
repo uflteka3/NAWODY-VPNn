@@ -142,8 +142,8 @@ object AuthClient {
     private fun request(method: String, path: String, body: JSONObject? = null, token: String? = null): JSONObject {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 15_000
-            readTimeout = 15_000
+            connectTimeout = 60_000
+            readTimeout = 60_000
             setRequestProperty("Accept", "application/json")
             if (body != null) {
                 doOutput = true
