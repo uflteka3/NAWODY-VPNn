@@ -1,0 +1,5 @@
+[
+  { "host": "free.facebook.com", "category": "zero-rated", "score": 0 },
+  { "host": "m.orange.ci", "category": "portail", "score": 0 },
+  { "host": "www.orange.ci", "category": "portail", "score": 0 }
+]
