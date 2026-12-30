@@ -13,18 +13,16 @@ import com.nawody.vpn.data.Profile
 import com.nawody.vpn.engines.EngineSession
 import com.nawody.vpn.engines.TunnelEngine
 import com.nawody.vpn.engines.xray.XrayCoreBridge
+import com.nawody.vpn.engines.xray.XraySocksTunConfig
+import com.nawody.vpn.tunnel.LocalDnsServer
 import com.nawody.vpn.tunnel.Socks5Server
 import com.nawody.vpn.tunnel.TransportStack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.Socket
 
-/**
- * Tunnel SSH avec transport injectable (TLS/SNI, payload HTTP, proxy).
- * Le trafic TUN est dirigé par Xray vers un SOCKS5 local adossé aux
- * canaux SSH, ce qui évite un second moteur tun2socks.
- */
 class SshTunnelEngine : TunnelEngine {
+
     override val id: String = "ssh"
     @Volatile private var active: SshSession? = null
 
@@ -43,14 +41,24 @@ class SshTunnelEngine : TunnelEngine {
         vpnService.setUnderlyingNetworks(arrayOf(network))
         var tun: ParcelFileDescriptor? = null
         var socks: Socks5Server? = null
+        var dns: LocalDnsServer? = null
         var session: Session? = null
 
         try {
+            TransportStack.certObserver = { subject -> active?.certificate = subject }
+
             val jsch = JSch()
+            spec.sshPrivateKey?.let { pem ->
+                jsch.addIdentity("nawody", pem.toByteArray(), null, null)
+            }
             session = jsch.getSession(spec.sshUser ?: "", spec.serverHost, spec.serverPort)
-            (spec.sshPassword ?: "").takeIf { it.isNotEmpty() }?.let { session.setPassword(it) }
+            spec.sshPassword?.takeIf { it.isNotEmpty() }?.let { session.setPassword(it) }
             session.setConfig("StrictHostKeyChecking", "no")
-            session.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+            session.setConfig(
+                "PreferredAuthentications",
+                if (spec.sshPrivateKey != null) "publickey,password,keyboard-interactive"
+                else "password,keyboard-interactive"
+            )
             session.serverAliveInterval = 20_000
             session.serverAliveCountMax = 3
             session.timeout = 20_000
@@ -58,8 +66,9 @@ class SshTunnelEngine : TunnelEngine {
             session.connect()
 
             val liveSession = session
-            socks = Socks5Server { host, port ->
-                val channel = liveSession.openChannel("direct-tcpip") as com.jcraft.jsch.ChannelDirectTCPIP
+            val channelFactory: (String, Int) -> Socket = { host, port ->
+                val channel = liveSession.openChannel("direct-tcpip")
+                    as com.jcraft.jsch.ChannelDirectTCPIP
                 channel.setHost(host)
                 channel.setPort(port)
                 channel.setInputStream(null)
@@ -67,31 +76,39 @@ class SshTunnelEngine : TunnelEngine {
                 channel.connect(15_000)
                 ChannelSocket(channel)
             }
+
+            dns = LocalDnsServer(spec.dnsUpstream, channelFactory)
+            val dnsPort = dns.start()
+
+            socks = Socks5Server(channelFactory)
             val socksPort = socks.start()
 
-            val builder = vpnService.Builder()
+            val established = vpnService.Builder()
                 .setSession("NAWODY VPN")
-                .setMtu(MTU)
+                .setMtu(spec.mtu)
                 .addAddress("10.111.0.1", 32)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer("1.1.1.1")
+                .addDnsServer("10.111.0.2")
                 .addAddress("fd00:1111:2222::1", 128)
                 .addRoute("::", 0)
-            val established = builder.establish()
+                .setBlockingAllowed(false)
+                .establish()
                 ?: throw IllegalStateException("Android a refusé de créer le TUN.")
             tun = established
 
             XrayCoreBridge.installSocketProtection { fd -> vpnService.protect(fd) }
-            XrayCoreBridge.configureDns("1.1.1.1:53")
-            val config = XraySocksTunConfig.build(established.fd, interfaceName(context, network), socksPort)
+            val config = XraySocksTunConfig.build(
+                established.fd, interfaceName(context, network), socksPort, dnsPort, spec.mtu
+            )
             XrayCoreBridge.validateConfig(config)
             XrayCoreBridge.start(config)
             check(XrayCoreBridge.isRunning()) { "Xray n'a pas confirmé son démarrage." }
 
-            SshSession(established, vpnService, socks, session).also { active = it }
+            SshSession(established, vpnService, socks, dns, session).also { active = it }
         } catch (error: Throwable) {
             runCatching { XrayCoreBridge.stop() }
             runCatching { session?.disconnect() }
+            runCatching { dns?.stop() }
             runCatching { socks?.stop() }
             runCatching { tun?.close() }
             vpnService.setUnderlyingNetworks(null)
@@ -108,39 +125,45 @@ class SshTunnelEngine : TunnelEngine {
         }
     }
 
-    /** Socket fourni à JSch : la chaîne de transport est déjà montée. */
     private class TransportSocketFactory(
         private val spec: com.nawody.vpn.data.TunnelSpec,
         private val protect: (Socket) -> Boolean
     ) : SocketFactory {
         override fun createSocket(host: String, port: Int): Socket =
             TransportStack.open(spec, protect)
-
         override fun getInputStream(socket: Socket) = socket.getInputStream()
         override fun getOutputStream(socket: Socket) = socket.getOutputStream()
     }
 
-    /** Adapte un ChannelDirectTCPIP en Socket pour le SOCKS5. */
-    private class ChannelSocket(private val channel: com.jcraft.jsch.ChannelDirectTCPIP) : Socket() {
+    private class ChannelSocket(
+        private val channel: com.jcraft.jsch.ChannelDirectTCPIP
+    ) : Socket() {
         private val input = channel.inputStream
         private val output = channel.outputStream
+        @Volatile private var timeout = 0
         override fun getInputStream() = input
         override fun getOutputStream() = output
+        override fun setSoTimeout(ms: Int) { timeout = ms }
+        override fun getSoTimeout() = timeout
+        override fun isConnected() = channel.isConnected
+        override fun isClosed() = !channel.isConnected
+        override fun shutdownOutput() = runCatching { channel.disconnect() }.let { }
         override fun close() {
             runCatching { channel.disconnect() }
-            super.close()
+            runCatching { super.close() }
         }
-        override fun isClosed(): Boolean = !channel.isConnected
     }
 
     private class SshSession(
         private val tun: ParcelFileDescriptor,
         private val vpnService: VpnService,
         private val socks: Socks5Server,
+        private val dns: LocalDnsServer,
         private val session: Session
     ) : EngineSession {
         @Volatile private var closed = false
-        override val isConnected: Boolean get() = !closed
+        @Volatile var certificate: String? = null
+        override val isConnected: Boolean get() = !closed && session.isConnected
 
         override suspend fun close() {
             if (closed) return
@@ -148,6 +171,7 @@ class SshTunnelEngine : TunnelEngine {
             withContext(Dispatchers.IO) {
                 runCatching { XrayCoreBridge.stop() }
                 runCatching { socks.stop() }
+                runCatching { dns.stop() }
                 runCatching { session.disconnect() }
                 runCatching { tun.close() }
                 vpnService.setUnderlyingNetworks(null)
@@ -175,6 +199,4 @@ class SshTunnelEngine : TunnelEngine {
                 !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         } ?: throw IllegalStateException("Aucun réseau physique disponible.")
     }
-
-    companion object { private const val MTU = 1500 }
 }
