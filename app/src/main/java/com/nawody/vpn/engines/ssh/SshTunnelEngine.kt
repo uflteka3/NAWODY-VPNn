@@ -45,8 +45,8 @@ class SshTunnelEngine : TunnelEngine {
         var session: Session? = null
 
         try {
-            TransportStack.certObserver = { subject -> active?.certificate = subject }
-
+            val certHolder = java.util.concurrent.atomic.AtomicReference<String>()
+            TransportStack.certObserver = { subject -> certHolder.set(subject) }
             val jsch = JSch()
             spec.sshPrivateKey?.let { pem ->
                 jsch.addIdentity("nawody", pem.toByteArray(), null, null)
